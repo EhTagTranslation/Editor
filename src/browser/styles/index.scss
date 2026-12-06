@@ -1,58 +1,10 @@
-/* You can add global styles to this file, and also import other style files */
-@use 'sass:map';
-@use '@angular/material' as mat;
-@use 'theme';
-
-/* 
-// Include the common styles for Angular Material. We include this here so that you only
-// have to load a single css file for Angular Material in your app.
-// Be sure that you only ever include this mixin once! 
-*/
-// TODO(v15): As of v15 mat.legacy-core no longer includes default typography styles.
-//  The following line adds:
-//    1. Default typography styles for all components
-//    2. Styles for typography hierarchy classes (e.g. .mat-headline-1)
-//  If you specify typography styles for the components you use elsewhere, you should delete this line.
-//  If you don't need the default component typographies but still want the hierarchy styles,
-//  you can delete this line and instead use:
-//    `@include mat.legacy-typography-hierarchy($app-typography);`
-@include mat.all-legacy-component-typographies(theme.$app-typography);
-@include mat.legacy-core();
-
-/* 
-// Include theme styles for core and each component used in your app.
-// Alternatively, you can import and @include the theme mixins for each component
-// that you are using.
-*/
-@include mat.all-legacy-component-themes(theme.$app-theme);
-
-@import 'material-design-icons/iconfont/material-icons.css';
-@import 'iconfont.css';
-
+@use 'workspace';
 html {
-  font-family: #{theme.$app-font-family};
   min-width: 320px;
-  overflow: hidden;
 }
-
 body {
   margin: 0;
 }
-
-a {
-  color: mat.get-color-from-palette(map.get(theme.$app-theme, primary));
-  text-decoration: none;
-
-  &[href^='http://'],
-  &[href^='https://'] {
-    text-decoration: underline;
-  }
-
-  &:hover {
-    color: mat.get-color-from-palette(map.get(theme.$app-theme, accent));
-  }
-}
-
 code {
   background: rgba(128, 128, 64, 0.1);
   border-radius: 4px;
@@ -63,19 +15,6 @@ code {
     monospace;
   font-size: calc(100% - 2px);
   padding: 2px 4px;
-}
-
-.page-box {
-  @extend .mat-elevation-z8;
-
-  margin: 32px 24px 12px;
-  display: flex;
-  flex: auto;
-  flex-direction: column;
-
-  @media (max-width: 720px) {
-    margin: 0 4px 4px;
-  }
 }
 
 .md-container {
@@ -146,4 +85,47 @@ td .md-container p {
 .lazyloading {
   opacity: 1;
   transition: opacity 300ms;
+}
+
+.shell {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.page-content {
+  flex: 1;
+  min-height: 0;
+}
+.account {
+  position: relative;
+  color: #182e2c;
+}
+.account img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.account-menu,
+.notice {
+  background: white;
+  padding: 12px;
+  border: 1px solid #cedbd5;
+  border-radius: 6px;
+  z-index: 4;
+}
+.account-menu {
+  position: absolute;
+  right: 0;
+  min-width: 6em;
+  display: grid;
+  gap: 8px;
+}
+.notice {
+  position: fixed;
+  right: 12px;
+  top: 60px;
+}
+.notice button {
+  margin-inline-start: 12px;
 }

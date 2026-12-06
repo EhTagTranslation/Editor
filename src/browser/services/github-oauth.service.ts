@@ -1,8 +1,7 @@
-import { Injectable, isDevMode } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from './http';
+import { environment } from '../environments/environment';
 import type { GithubUser } from '../interfaces/github';
 import { ApiEndpointService } from './api-endpoint.service';
-import { Location } from '@angular/common';
 import { of, from, throwError, Observable, lastValueFrom } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { LocalStorageService } from './local-storage.service';
@@ -16,19 +15,15 @@ interface TokenData {
     error: unknown;
 }
 
-@Injectable({
-    providedIn: 'root',
-})
 export class GithubOauthService {
     constructor(
         private readonly httpClient: HttpClient,
-        private readonly location: Location,
         private readonly endpoints: ApiEndpointService,
         private readonly localStorage: LocalStorageService,
     ) {
         // make sure `token` is valid
         this.setToken(this.token ?? undefined);
-        if (isDevMode()) {
+        if (!environment.production) {
             Object.defineProperty(globalThis, 'setToken', {
                 value: (token: string) => this.setToken(token),
             });
@@ -75,7 +70,7 @@ export class GithubOauthService {
             return of(false);
         }
         const myState = Math.random().toString();
-        const callback = new URL(this.location.prepareExternalUrl('/assets/callback.html'), window.location.href);
+        const callback = new URL('/assets/callback.html', window.location.href);
         const redirectUri = encodeURIComponent(callback.href);
         const authWindow = window.open(
             `https://github.com/login/oauth/authorize?client_id=${clientId}&scope=&state=${myState}&redirect_uri=${redirectUri}`,
@@ -97,7 +92,7 @@ export class GithubOauthService {
 
         const promise = new Promise<Record<string, string>>((res, rej) => {
             const onMessage = (ev: MessageEvent): void => {
-                if (ev.source !== authWindow) {
+                if (ev.source !== authWindow || ev.origin !== location.origin) {
                     return;
                 }
                 res(ev.data as Record<string, string>);

@@ -15,7 +15,7 @@
 
 ### 前端
 
-代码位于 [browser](./src/browser)，使用 Angular 开发，使用 Vercel 部署于 <https://ehtt.vercel.app>。
+代码位于 [browser](./src/browser)，使用独立 React 前端，复用共享的 TypeScript 业务逻辑，使用 Vercel 部署于 <https://ehtt.vercel.app>。
 
 使用方法参见[使用说明](../../wiki)。
 

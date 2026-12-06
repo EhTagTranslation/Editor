@@ -1,8 +1,3 @@
-import { Injectable } from '@angular/core';
-
-@Injectable({
-    providedIn: 'root',
-})
 export class ApiEndpointService {
     private makePath(root: string, path: string): string {
         if (path.startsWith('/') || path === '') {
