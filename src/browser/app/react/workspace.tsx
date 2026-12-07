@@ -5,6 +5,7 @@ import { isNamespaceName } from '#shared/namespace';
 import { NamespaceName } from '#shared/interfaces/ehtag';
 import type { ListModel, RenderedETItem } from '../list/list.component';
 import { Icon } from './icons';
+import { AppSelect } from './select';
 import { useCatalogVirtual } from './catalog-virtual';
 
 export function useStream<T>(source: Observable<T>, initial: T): T {
@@ -233,28 +234,31 @@ function CatalogContents({ model }: { model: ListModel }) {
             )}
           </div>
         </div>
-        <label className="filter-select">
-          <span>命名空间</span>
-          <select
-            aria-label="命名空间"
+        <div className="filter-select">
+          <label htmlFor="catalog-namespace">命名空间</label>
+          <AppSelect
+            id="catalog-namespace"
+            label="命名空间"
             value={ns ?? ''}
-            onChange={(e) => model.setNs(NamespaceName.find((n) => n === e.target.value))}
-          >
-            <option value="">全部命名空间</option>
-            {NamespaceName.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <label className="filter-select">
-          <span>图片显示</span>
-          <select aria-label="图片显示" value={images} onChange={(e) => change({ showImg: e.target.value })}>
-            <option value="none">全部隐藏</option>
-            <option value="no-r18">模糊 R18</option>
-            <option value="no-r18g">模糊 R18G</option>
-            <option value="all">全部显示</option>
-          </select>
-        </label>
+            options={[{ value: '', label: '全部命名空间' }, ...NamespaceName.map((n) => ({ value: n, label: n }))]}
+            onChange={(value) => model.setNs(NamespaceName.find((n) => n === value))}
+          />
+        </div>
+        <div className="filter-select">
+          <label htmlFor="catalog-images">图片显示</label>
+          <AppSelect
+            id="catalog-images"
+            label="图片显示"
+            value={images}
+            options={[
+              { value: 'none', label: '全部隐藏' },
+              { value: 'no-r18', label: '模糊 R18' },
+              { value: 'no-r18g', label: '模糊 R18G' },
+              { value: 'all', label: '全部显示' },
+            ]}
+            onChange={(value) => change({ showImg: value })}
+          />
+        </div>
       </div>
       <section className="result-panel" aria-label="标签结果" aria-busy={loading && !failed}>
         <div className="result-toolbar" ref={toolbarRef}>
@@ -269,26 +273,25 @@ function CatalogContents({ model }: { model: ListModel }) {
               '0 个标签'
             )}
           </p>
-          <label className="mobile-sort">
-            <span className="sr-only">排序</span>
-            <select
-              aria-label="排序"
+          <div className="mobile-sort">
+            <AppSelect
+              label="排序"
               value={sort && direction ? sort + ':' + direction : ''}
-              onChange={(e) => {
-                const [sortBy, sortDirection = ''] = e.target.value.split(':');
+              onChange={(value) => {
+                const [sortBy, sortDirection = ''] = value.split(':');
                 change({ sortBy, sortDirection, pageIndex: 0 });
               }}
-            >
-              <option value="">默认排序</option>
-              {activeColumns.map((key) =>
-                ['asc', 'desc'].map((dir) => (
-                  <option key={key + dir} value={key + ':' + dir}>
-                    {columns[key]} · {dir === 'asc' ? '升序' : '降序'}
-                  </option>
-                )),
-              )}
-            </select>
-          </label>
+              options={[
+                { value: '', label: '默认排序' },
+                ...activeColumns.flatMap((key) =>
+                  ['asc', 'desc'].map((dir) => ({
+                    value: key + ':' + dir,
+                    label: columns[key] + ' · ' + (dir === 'asc' ? '升序' : '降序'),
+                  })),
+                ),
+              ]}
+            />
+          </div>
           {hasResults && (
             <div className="catalog-scroll-tools">
               <span>滚动浏览</span>

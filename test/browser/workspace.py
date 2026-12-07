@@ -1,3 +1,4 @@
+import re
 """Run against the local browser entry point with Python Playwright and Chromium."""
 import json
 import os
@@ -52,7 +53,13 @@ def intercept(route):
         callback = query["redirect_uri"][0] + "?" + urlencode({"state": query["state"][0], "code": "fixture"})
         route.fulfill(content_type="text/html", body="<script>location.replace(" + json.dumps(callback) + ")</script>")
         return
-    if url.hostname == "ehtt.fly.dev" and url.path == "/auth/fixture":
+    if url.hostname == "api.e-hentai.org" and url.path == "/api.php" and req.method == "POST":
+        payload = req.post_data_json
+        data = {"tags": {
+            "1": {"ns": "artist", "tn": "deep diver"},
+            "2": {"ns": "artist", "tn": "deep alias", "mid": 3, "mns": "artist", "mtn": "example"},
+        } if payload.get("method") == "tagsuggest" and payload.get("text") == "deep" else []}
+    elif url.hostname == "ehtt.fly.dev" and url.path == "/auth/fixture":
         data = {"token": "fixture"}
     elif url.hostname == "ehtt.fly.dev" and url.path.startswith("/database"):
         if req.method in ("PUT", "POST"):
@@ -75,6 +82,11 @@ def intercept(route):
     route.fulfill(status=status, json=data, headers=headers)
 
 
+def choose(page, control, label):
+    control.click()
+    page.get_by_role("option", name=label, exact=True).click()
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get("CHROMIUM") or shutil.which("chromium"),
@@ -93,10 +105,10 @@ with sync_playwright() as playwright:
     assert page.evaluate("history.length") == history_count + 1
     page.go_back()
     expect(page).to_have_url(origin + "/list/all")
-    expect(page.get_by_label("命名空间")).to_have_value("")
+    expect(page.get_by_label("命名空间")).to_have_text("全部命名空间")
     page.go_forward()
-    expect(page.get_by_label("命名空间")).to_have_value("artist")
-    page.get_by_label("命名空间").select_option("")
+    expect(page.get_by_label("命名空间")).to_have_text("artist")
+    choose(page, page.get_by_label("命名空间"), "全部命名空间")
     expect(page).to_have_url(origin + "/list/all?pageIndex=0")
     assert page.evaluate("history.length") == history_count + 1
     page.go_back()
@@ -104,25 +116,25 @@ with sync_playwright() as playwright:
     expect(page.get_by_text("示例", exact=True)).to_be_visible()
 
     theme = page.get_by_role("combobox", name="主题", exact=True)
-    expect(theme).to_have_value("auto")
+    expect(theme).to_have_text("跟随系统")
     page.emulate_media(color_scheme="dark")
     expect(page.locator("html")).to_have_css("color-scheme", "dark")
-    theme.select_option("light")
+    choose(page, theme, "亮色")
     expect(page.locator("html")).to_have_css("color-scheme", "light")
     page.reload()
-    expect(theme).to_have_value("light")
+    expect(theme).to_have_text("亮色")
     expect(page.locator("html")).to_have_css("color-scheme", "light")
-    theme.select_option("dark")
+    choose(page, theme, "暗色")
     page.emulate_media(color_scheme="light")
     expect(page.locator("html")).to_have_css("color-scheme", "dark")
     page.reload()
-    expect(theme).to_have_value("dark")
+    expect(theme).to_have_text("暗色")
     expect(page.locator("html")).to_have_css("color-scheme", "dark")
-    theme.select_option("auto")
+    choose(page, theme, "跟随系统")
     expect(page.locator("html")).to_have_css("color-scheme", "light")
     page.emulate_media(color_scheme="dark")
     expect(page.locator("html")).to_have_css("color-scheme", "dark")
-    theme.select_option("light")
+    choose(page, theme, "亮色")
 
     empty = page.locator(".no-cell").first
     expect(empty).to_have_css("opacity", "0.5")
@@ -140,8 +152,8 @@ with sync_playwright() as playwright:
     page.keyboard.press("Escape")
     page.get_by_role("searchbox").press_sequentially("example", delay=15)
     expect(page.get_by_role("searchbox")).to_have_value("example")
-    page.get_by_label("图片显示").select_option("no-r18")
-    page.get_by_label("命名空间").select_option("artist")
+    choose(page, page.get_by_label("图片显示"), "模糊 R18")
+    choose(page, page.get_by_label("命名空间"), "artist")
     page.get_by_role("button", name="原始标签").click()
     page.reload()
     stored = parse_qs(urlsplit(page.url).query)
@@ -151,10 +163,10 @@ with sync_playwright() as playwright:
     expect(page.locator("th[aria-sort=ascending]")).to_contain_text("原始标签")
     page.get_by_role("link", name="编辑", exact=True).click()
     expect(page.locator("#tag-name")).to_have_value("示例")
-    theme.select_option("dark")
+    choose(page, theme, "暗色")
     expect(page.locator(".form-pane")).not_to_have_css("background-color", "rgb(255, 255, 255)")
     expect(page.locator(".preview-pane")).to_have_css("background-color", "rgb(33, 31, 48)")
-    theme.select_option("auto")
+    choose(page, theme, "跟随系统")
     page.emulate_media(color_scheme="light")
     expect(page.get_by_role("button", name="提交", exact=True)).to_be_disabled()
     page.get_by_role("button", name="加载").click()
@@ -194,6 +206,44 @@ with sync_playwright() as playwright:
     expect(page.locator("#tag-name")).to_have_value("修改示例")
     page.get_by_role("button", name="提交", exact=True).click()
     expect(page.get_by_text("更改已提交")).to_be_visible()
+    page.goto(origin + "/edit/artist/*new")
+    editor_namespace = page.get_by_role("combobox", name="命名空间", exact=True)
+    expect(editor_namespace).to_have_text("艺术家 · artist")
+    # The shared Radix menu supports opening and closing without a pointing device.
+    editor_namespace.focus()
+    editor_namespace.press("Enter")
+    expect(page.get_by_role("listbox")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(editor_namespace).to_be_focused()
+
+    raw_input = page.get_by_role("combobox", name="原始标签", exact=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    choose(page, theme, "暗色")
+    expect(page.locator("html")).to_have_css("color-scheme", "dark")
+    expect(theme).to_be_focused()
+    raw_input.fill("deep")
+    suggestion = page.get_by_role("listbox", name="标签建议")
+    expect(suggestion.get_by_role("option")).to_have_count(2)
+    expect(suggestion.locator("mark").first).to_have_text("deep")
+    redirect = suggestion.get_by_role("option").last
+    expect(redirect.locator("s")).to_contain_text("deep alias")
+    expect(redirect.locator(".suggestion-translation")).to_have_text("艺术家：示例")
+    popup, field = page.locator(".suggestions").bounding_box(), raw_input.bounding_box()
+    assert abs(popup["width"] - field["width"]) <= 1
+    assert abs(popup["y"] - field["y"] - field["height"]) <= 1
+    page.set_viewport_size({"width": 1200, "height": 900})
+    raw_input.press("ArrowDown")
+    expect(suggestion.get_by_role("option").first).to_have_attribute("aria-selected", "true")
+    raw_input.press("ArrowDown")
+    expect(redirect).to_have_attribute("aria-selected", "true")
+    raw_input.press("Escape")
+    expect(suggestion).to_have_count(0)
+    raw_input.press("ArrowUp")
+    expect(redirect).to_have_attribute("aria-selected", "true")
+    raw_input.press("Enter")
+    expect(page).to_have_url(re.compile(r"/edit/artist/example(?:\?|$)"))
+    expect(page.locator("#tag-name")).to_have_value("示例")
+
     page.goto(origin + "/edit/a/*new?raw=new%20example&name=copy")
     expect(page.locator("#tag-name")).to_have_value("copy")
     expect(page).to_have_url(origin + "/edit/artist/*new?raw=new%20example&name=copy")
@@ -290,6 +340,11 @@ with sync_playwright() as playwright:
     page.goto(origin + "/list/artist")
     table = page.get_by_role("table", name="标签列表")
     expect(table.locator('tr[data-index="0"]')).to_be_in_viewport()
+    mobile_sort = page.get_by_role("combobox", name="排序", exact=True)
+    mobile_sort.click()
+    expect(page.get_by_role("option", name="原始标签 · 升序")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(mobile_sort).to_be_focused()
     page.wait_for_function("document.documentElement.scrollHeight > 180000")
     scroll_to_last_row(page, table)
     assert table.locator("tr[data-index]").count() < 100

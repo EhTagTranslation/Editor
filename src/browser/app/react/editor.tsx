@@ -1,9 +1,11 @@
 import { History } from './history';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import escapeStringRegexp from 'escape-string-regexp';
 import type { EditorModel, TagSuggestOption } from '../editor/editor.component';
 import { MarkdownPipe } from '../shared/pipe/markdown.pipe';
 import { editPath, imageFallback, useStream } from './workspace';
 import { Icon } from './icons';
+import { AppSelect } from './select';
 
 const fields = { raw: '原始标签', name: '名称', intro: '描述', links: '外部链接' };
 type Field = keyof typeof fields;
@@ -17,13 +19,71 @@ const searches = [
 ];
 const markdown = new MarkdownPipe();
 
-function SuggestionButton({ option }: { option: TagSuggestOption }) {
+function highlight(raw: string, query: string) {
+  if (!query) return raw;
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const hit of raw.matchAll(new RegExp(escapeStringRegexp(query), 'gi'))) {
+    const start = hit.index;
+    parts.push(raw.slice(end, start), <mark key={start}>{hit[0]}</mark>);
+    end = start + hit[0].length;
+  }
+  return [...parts, raw.slice(end)];
+}
+
+function SuggestionButton({
+  option,
+  term,
+  id,
+  active,
+  namespaceLabel,
+  onPick,
+}: {
+  option: TagSuggestOption;
+  term: string;
+  id: string;
+  active: boolean;
+  namespaceLabel: string;
+  onPick: (option: TagSuggestOption) => void;
+}) {
   const source = useMemo(() => option.translation(), [option]);
   const translation = useStream(source, undefined);
+  const renderTag = (tag: Pick<TagSuggestOption['suggest'], 'namespace' | 'raw'>) => (
+    <>
+      <span className="suggestion-namespace">{tag.namespace}: </span>
+      {highlight(tag.raw, term)}
+    </>
+  );
   return (
-    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => option.navigate()}>
-      {option.suggest.namespace}: {option.suggest.raw}
-      {option.isSlaved && ' → ' + option.master.namespace + ': ' + option.master.raw} {translation?.name}
+    <button
+      id={id}
+      role="option"
+      type="button"
+      tabIndex={-1}
+      aria-selected={active}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onPick(option)}
+    >
+      <span className="suggestion-main">
+        {option.isSlaved ? (
+          <>
+            <s>{renderTag(option.suggest)}</s>
+            <span className="suggestion-arrow" aria-label="重定向到">
+              {' '}
+              →{' '}
+            </span>
+            {renderTag(option.master)}
+          </>
+        ) : (
+          renderTag(option.suggest)
+        )}
+      </span>
+      {translation?.name && (
+        <span className="suggestion-translation">
+          <span className="suggestion-namespace">{namespaceLabel}：</span>
+          {translation.name}
+        </span>
+      )}
     </button>
   );
 }
@@ -39,6 +99,9 @@ export function EditorView({ model }: { model: EditorModel }) {
   const values = { raw: raw ?? '', name: name ?? '', intro: intro ?? '', links: links ?? '' };
   const preview = useStream(model.rendered, undefined);
   const suggestions = useStream(model.tagSuggests, undefined);
+  const suggestTerm = useStream(model.tagSuggestTerm, '');
+  const [suggestionActive, setSuggestionActive] = useState(-1);
+  const [suggestionDismissed, setSuggestionDismissed] = useState(false);
   const editable = useStream(model.isEditableNs, false);
   const token = useStream(model.github.tokenChange, null);
   const busy = useStream(model.submitting, false);
@@ -46,6 +109,20 @@ export function EditorView({ model }: { model: EditorModel }) {
   const dirty = useStream(model.dirty, false);
   const [focused, setFocused] = useState<Field | null>(null);
   const [previewing, setPreviewing] = useState(false);
+  const suggestionOptions = suggestions?.suggestion ?? [];
+  const suggestOpen =
+    create && focused === 'raw' && !suggestionDismissed && (!!suggestions?.loading || suggestionOptions.length > 0);
+  const suggestionId = 'tag-raw-suggestions';
+  const activeId =
+    suggestOpen && suggestionOptions[suggestionActive] ? suggestionId + '-' + suggestionActive : undefined;
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
+  function pickSuggestion(option: TagSuggestOption) {
+    setSuggestionDismissed(true);
+    setSuggestionActive(-1);
+    option.navigate();
+  }
   const front = ns ? db?.data[ns].frontMatters : undefined;
   const linksHint = {
     artist: '画师的微博、pixiv、X 或个人主页',
@@ -89,9 +166,21 @@ export function EditorView({ model }: { model: EditorModel }) {
       'aria-invalid': invalid || undefined,
       required,
       autoComplete: 'off',
-      onFocus: () => setFocused(key),
+      onFocus: () => {
+        setFocused(key);
+        if (key === 'raw') {
+          setSuggestionDismissed(false);
+          setSuggestionActive(-1);
+        }
+      },
       onBlur: () => setTouched((t) => ({ ...t, [key]: true })),
-      onChange: (e: { target: { value: string } }) => change(key, e.target.value),
+      onChange: (e: { target: { value: string } }) => {
+        if (key === 'raw') {
+          setSuggestionDismissed(false);
+          setSuggestionActive(-1);
+        }
+        change(key, e.target.value);
+      },
     };
     const hasSearch = (key === 'raw' || key === 'name') && values[key];
     return (
@@ -111,10 +200,54 @@ export function EditorView({ model }: { model: EditorModel }) {
           )}
           {!required && <span className="muted">选填</span>}
         </div>
-        <div className={'field-control' + (hasSearch ? ' has-tool' : '')}>
-          {key === 'intro' || key === 'links' ? <textarea rows={2} {...props} /> : <input {...props} />}
+        <div
+          className={
+            'field-control' + (hasSearch ? ' has-tool' : '') + (key === 'raw' && suggestOpen ? ' suggest-open' : '')
+          }
+        >
+          {key === 'intro' || key === 'links' ? (
+            <textarea rows={2} {...props} />
+          ) : key === 'raw' && create ? (
+            <input
+              {...props}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={suggestOpen}
+              aria-controls={suggestOpen ? suggestionId : undefined}
+              aria-activedescendant={activeId}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Escape' && suggestOpen) {
+                  event.preventDefault();
+                  setSuggestionDismissed(true);
+                  setSuggestionActive(-1);
+                } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestionOptions.length) {
+                  event.preventDefault();
+                  setSuggestionDismissed(false);
+                  const total = suggestionOptions.length;
+                  setSuggestionActive((i) => {
+                    if (!suggestOpen || i < 0) return event.key === 'ArrowDown' ? 0 : total - 1;
+                    return (i + (event.key === 'ArrowDown' ? 1 : -1) + total) % total;
+                  });
+                } else if (event.key === 'Enter' && activeId) {
+                  event.preventDefault();
+                  pickSuggestion(suggestionOptions[suggestionActive]);
+                }
+              }}
+            />
+          ) : (
+            <input {...props} />
+          )}
           {hasSearch && (
-            <details className="field-tool">
+            <details
+              className="field-tool"
+              onToggle={(event) => {
+                if (key === 'raw' && event.currentTarget.open) {
+                  setSuggestionDismissed(true);
+                  setSuggestionActive(-1);
+                }
+              }}
+            >
               <summary className="icon-button" title={'搜索' + fields[key]} aria-label={'搜索' + fields[key]}>
                 <Icon name="search" />
               </summary>
@@ -137,12 +270,26 @@ export function EditorView({ model }: { model: EditorModel }) {
               </div>
             </details>
           )}
-          {key === 'raw' && focused === key && (suggestions?.loading || !!suggestions?.suggestion.length) && (
+          {key === 'raw' && suggestOpen && (
             <div className="suggestions">
-              {suggestions.loading && <small role="status">正在查找建议…</small>}
-              {suggestions.suggestion.map((option) => (
-                <SuggestionButton key={option.suggest.namespace + ':' + option.suggest.raw} option={option} />
-              ))}
+              {suggestions?.loading && <small role="status">正在查找建议…</small>}
+              <div id={suggestionId} role="listbox" aria-label="标签建议" aria-busy={suggestions?.loading}>
+                {suggestionOptions.map((option, index) => (
+                  <SuggestionButton
+                    key={option.suggest.namespace + ':' + option.suggest.raw}
+                    option={option}
+                    id={suggestionId + '-' + index}
+                    active={index === suggestionActive}
+                    term={suggestTerm}
+                    namespaceLabel={
+                      option.master.namespace === 'temp'
+                        ? '临时'
+                        : db?.data[option.master.namespace]?.frontMatters.name || option.master.namespace
+                    }
+                    onPick={pickSuggestion}
+                  />
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -219,18 +366,17 @@ export function EditorView({ model }: { model: EditorModel }) {
                       </span>
                     )}
                   </div>
-                  <select
+                  <AppSelect
                     id="tag-namespace"
+                    label="命名空间"
                     disabled={!create}
                     value={ns ?? ''}
-                    onChange={(e) => change('namespace', e.target.value)}
-                  >
-                    {model.nsOptions.map((n) => (
-                      <option key={n} value={n}>
-                        {db?.data[n].frontMatters.name} · {n}
-                      </option>
-                    ))}
-                  </select>
+                    options={model.nsOptions.map((n) => ({
+                      value: n,
+                      label: db?.data[n]?.frontMatters.name ? db.data[n].frontMatters.name + ' · ' + n : n,
+                    }))}
+                    onChange={(value) => change('namespace', value)}
+                  />
                 </div>
                 {renderField('raw')}
               </div>

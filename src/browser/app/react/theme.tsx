@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './icons';
+import { AppSelect } from './select';
 
 const storageKey = 'ehtag-editor-theme';
 const choices = {
@@ -41,15 +42,14 @@ export function ThemePicker() {
     }
   }
   return (
-    <label className="theme-picker">
-      <Icon name={choices[theme].icon} />
-      <select aria-label="主题" value={theme} onChange={(event) => change(themeChoice(event.currentTarget.value))}>
-        {Object.entries(choices).map(([value, choice]) => (
-          <option key={value} value={value}>
-            {choice.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <AppSelect
+      className="theme-picker"
+      label="主题"
+      value={theme}
+      leading={<Icon name={choices[theme].icon} />}
+      minMenuWidth={144}
+      onChange={(value) => change(themeChoice(value))}
+      options={Object.entries(choices).map(([value, choice]) => ({ value, ...choice }))}
+    />
   );
 }
