@@ -25,6 +25,11 @@ history_fixture = {
                    "when": "2024-01-14T23:11:40Z"},
         "committer": {"name": "Bot", "email": "123+fixture-bot@users.noreply.github.com",
                       "when": "2024-01-14T23:11:41Z"},
+    }, {
+        "sha": "78b3525" + "b" * 33,
+        "message": "没有 GitHub 身份的作者",
+        "author": {"name": "Plain Author", "email": "plain@example.invalid", "when": "2024-01-13T00:00:00Z"},
+        "committer": {"name": "Plain Author", "email": "plain@example.invalid", "when": "2024-01-13T00:00:00Z"},
     }],
 }
 
@@ -85,6 +90,8 @@ with sync_playwright() as playwright:
     expect(row_action).not_to_have_attribute("title", "编辑")
     row_action.hover()
     expect(page.get_by_role("tooltip")).to_have_text("编辑", timeout=2000)
+    expect(page.locator(".catalog-tooltip-arrow")).to_have_css("width", "8px")
+    expect(page.locator(".catalog-tooltip-arrow")).to_have_css("height", "4px")
     page.keyboard.press("Escape")
     expect(page.get_by_role("tooltip")).to_have_count(0)
     row_action.focus()
@@ -110,11 +117,26 @@ with sync_playwright() as playwright:
     expect(guide).to_contain_text("测试")
     assert guide.evaluate("(guide) => guide.nextElementSibling?.getAttribute('aria-labelledby')") == "translation-title"
     expect(guide.locator("summary")).to_have_count(0)
-    expect(page.locator(".history-title")).to_contain_text("添加示例及详细说明")
-    expect(page.locator(".history-title .history-revision")).to_contain_text("68fbe0c")
-    expect(page.locator(".history-meta")).to_contain_text("fixture-bot")
-    page.get_by_text("提交备注", exact=True).click()
+    entries = page.locator(".history-entry")
+    expect(entries).to_have_count(2)
+    expect(entries.first.locator(".history-title")).to_contain_text("添加示例及详细说明")
+    expect(entries.first.locator(".history-title .history-revision")).to_contain_text("68fbe0c")
+    expect(entries.first.locator(".history-meta")).to_contain_text("fixture-bot")
+    expect(entries.last.locator(".history-avatar-fallback")).to_have_text("P")
+    note_button = entries.first.locator(".history-meta").get_by_role("button", name="提交备注")
+    expect(note_button).to_have_text("")
+    note_button.click()
     expect(page.get_by_text("附加说明", exact=True)).to_be_visible()
+    note_button.click()
+    expect(page.get_by_text("附加说明", exact=True)).to_have_count(0)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="预览", exact=True).click()
+    for selector in (".preview-pane", ".history-panel"):
+        delta = page.locator(selector).evaluate(
+            "(panel) => panel.closest('.panes').getBoundingClientRect().width - panel.getBoundingClientRect().width"
+        )
+        assert abs(delta) < 1, (selector, delta)
+    page.set_viewport_size({"width": 1200, "height": 900})
     page.go_back()
     expect(page.get_by_role("searchbox")).to_have_value("example")
     page.go_forward()
@@ -122,7 +144,9 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="登录").click()
     expect(page.get_by_role("button", name="Fixture")).to_be_visible()
     page.reload()
+    expect(page.locator("#tag-name")).to_have_value("示例")
     page.locator("#tag-name").fill("修改示例")
+    expect(page.locator("#tag-name")).to_have_value("修改示例")
     page.get_by_role("button", name="提交", exact=True).click()
     expect(page.get_by_text("更改已提交")).to_be_visible()
     page.goto(origin + "/edit/a/*new?raw=new%20example&name=copy")

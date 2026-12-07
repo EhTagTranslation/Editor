@@ -104,7 +104,7 @@ function ActionTooltip({ label, children }: { label: string; children: ReactElem
       <Tooltip.Portal>
         <Tooltip.Content className="catalog-tooltip" sideOffset={6} collisionPadding={8}>
           {label}
-          <Tooltip.Arrow className="catalog-tooltip-arrow" />
+          <Tooltip.Arrow className="catalog-tooltip-arrow" width={8} height={4} />
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>

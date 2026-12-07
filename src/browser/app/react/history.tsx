@@ -14,32 +14,61 @@ markdown.renderer.rules['link_open'] = (tokens, i, options, _env, renderer) => {
   tokens[i].attrSet('rel', 'noopener noreferrer');
   return renderer.renderToken(tokens, i, options);
 };
-function Identity({ person, avatar }: { person: Jsonify<Signature>; avatar?: boolean }) {
-  const login = /^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/.exec(person.email)?.[1];
+function AuthorAvatar({ label, url }: { label: string; url?: string }) {
   const [failed, setFailed] = useState(false);
-  if (!login) return <span title={person.email}>{person.name}</span>;
-  const url = 'https://github.com/' + encodeURIComponent(login);
   return (
-    <a className="history-identity" href={url} target="_blank" rel="noreferrer">
-      {avatar && !failed && (
+    <span className="history-avatar" aria-hidden="true">
+      {url && !failed ? (
         <img
           alt=""
-          width="24"
-          height="24"
+          width="20"
+          height="20"
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
           src={url + '.png?size=48'}
         />
+      ) : (
+        <span className="history-avatar-fallback">{Array.from(label.trim())[0]?.toUpperCase() || '?'}</span>
       )}
-      <span>{login}</span>
-    </a>
+    </span>
   );
 }
+
+function Identity({ person, avatar }: { person: Jsonify<Signature>; avatar?: boolean }) {
+  const login = /^(?:\d+\+)?([^@]+)@users\.noreply\.github\.com$/i.exec(person.email)?.[1];
+  const label = login || person.name || '未知作者';
+  const url = login ? 'https://github.com/' + encodeURIComponent(login) : undefined;
+  const content = (
+    <>
+      {avatar && <AuthorAvatar key={url || label} label={label} url={url} />}
+      <span>{label}</span>
+    </>
+  );
+  return url ? (
+    <a className="history-identity" href={url} target="_blank" rel="noreferrer">
+      {content}
+    </a>
+  ) : (
+    <span className="history-identity" title={person.email}>
+      {content}
+    </span>
+  );
+}
+
 export function History({ model, namespace, raw }: { model: EditorModel; namespace: NamespaceName; raw: string }) {
   const [state, setState] = useState<'idle' | 'loading' | 'success' | 'missing' | 'error'>('idle');
   const [history, setHistory] = useState<Jsonify<CommitHistory>>();
   const [message, setMessage] = useState('');
+  const [openNotes, setOpenNotes] = useState<ReadonlySet<string>>(() => new Set());
+  function toggleNote(sha: string) {
+    setOpenNotes((open) => {
+      const next = new Set(open);
+      if (next.has(sha)) next.delete(sha);
+      else next.add(sha);
+      return next;
+    });
+  }
   const request = useRef<Subscription | undefined>(undefined);
   useEffect(() => () => request.current?.unsubscribe(), []);
   function load() {
@@ -78,6 +107,9 @@ export function History({ model, namespace, raw }: { model: EditorModel; namespa
           {history.commits.map((commit) => {
             const [subject, ...lines] = commit.message.trim().split('\n');
             const url = model.dbRepo.resolve('commit/' + commit.sha);
+            const note = lines.join('\n').trim();
+            const noteId = 'history-note-' + commit.sha;
+            const noteOpen = openNotes.has(commit.sha);
             return (
               <article className="history-entry" key={commit.sha}>
                 <div className="history-title">
@@ -107,32 +139,44 @@ export function History({ model, namespace, raw }: { model: EditorModel; namespa
                   </div>
                 </div>
                 <div className="history-meta">
-                  <div className="history-person">
-                    <Identity person={commit.author} avatar />
-                    {(commit.committer.email !== commit.author.email ||
-                      commit.committer.name !== commit.author.name) && (
-                      <span className="history-committer">
-                        由 <Identity person={commit.committer} /> 提交
-                      </span>
-                    )}
+                  <div className="history-byline">
+                    <div className="history-person">
+                      <Identity person={commit.author} avatar />
+                      {(commit.committer.email !== commit.author.email ||
+                        commit.committer.name !== commit.author.name) && (
+                        <span className="history-committer">
+                          由 <Identity person={commit.committer} /> 提交
+                        </span>
+                      )}
+                    </div>
+                    <time
+                      dateTime={commit.committer.when}
+                      title={'创作于 ' + new Date(commit.author.when).toLocaleString()}
+                    >
+                      {new Date(commit.committer.when).toLocaleString()}
+                    </time>
                   </div>
-                  <time
-                    dateTime={commit.committer.when}
-                    title={'创作于 ' + new Date(commit.author.when).toLocaleString()}
-                  >
-                    {new Date(commit.committer.when).toLocaleString()}
-                  </time>
+                  {note && (
+                    <button
+                      className="icon-button history-note-toggle"
+                      type="button"
+                      aria-label="提交备注"
+                      aria-expanded={noteOpen}
+                      aria-controls={noteId}
+                      title="提交备注"
+                      onClick={() => toggleNote(commit.sha)}
+                    >
+                      <Icon name="more" />
+                    </button>
+                  )}
                 </div>
-                {lines.join('').trim() && (
-                  <details className="history-note">
-                    <summary>
-                      <Icon name="more" /> 提交备注
-                    </summary>
-                    <div
-                      className="md-container"
-                      dangerouslySetInnerHTML={{ __html: markdown.render(lines.join('\n')) }}
-                    />
-                  </details>
+                {note && (
+                  <div
+                    id={noteId}
+                    className="history-note md-container"
+                    hidden={!noteOpen}
+                    dangerouslySetInnerHTML={{ __html: noteOpen ? markdown.render(note) : '' }}
+                  />
                 )}
               </article>
             );
