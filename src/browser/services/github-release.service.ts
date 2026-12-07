@@ -33,13 +33,23 @@ export class GithubReleaseService {
                         catchError((error: Error) => of({ error })),
                     ),
                 ),
-                tap((v) => this.debug.log('release: fetch end', v)),
+                tap((v) => {
+                    if ('error' in v) this.reportFailure(v.error);
+                }),
                 map((v) => ('data' in v ? v.data : undefined)),
                 filter(notUndef),
             )
             .subscribe((release) => {
-                void this.getTags(release);
+                void this.getTags(release).catch((error: unknown) => this.reportFailure(error));
             });
+    }
+
+    private readonly failed = new BehaviorSubject(false);
+    readonly loadFailed = this.failed.asObservable();
+
+    private reportFailure(error: unknown): void {
+        this.debug.error('release: load failed', error);
+        this.failed.next(!this.tagsData.value.valid);
     }
 
     private readonly refreshEvent = new Subject<number>();
@@ -60,6 +70,7 @@ export class GithubReleaseService {
         return from((this.getReleasePromise = get())).pipe(finalize(() => (this.getReleasePromise = undefined)));
     }
     refresh(): void {
+        this.failed.next(false);
         this.refreshEvent.next(-1);
     }
     private async set(value: RepoData<'raw'>): Promise<void> {
@@ -73,6 +84,7 @@ export class GithubReleaseService {
         await data.render('text');
         this.debug.log('release: rendered');
         this.tagsData.next(data);
+        this.failed.next(false);
     }
     private get(): DatabaseView {
         return this.tagsData.value;

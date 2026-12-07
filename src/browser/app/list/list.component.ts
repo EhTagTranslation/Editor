@@ -79,6 +79,14 @@ export class ListModel {
         return !!regexFromSearch(search, 'i').isRegex;
     }
 
+    get loadFailed(): Observable<boolean> {
+        return this.githubRelease.loadFailed;
+    }
+
+    retryLoad(): void {
+        this.githubRelease.refresh();
+    }
+
     showImg!: Observable<ShowImgType>;
     search!: Observable<string>;
     pageSize!: Observable<number>;
@@ -189,6 +197,7 @@ export class ListModel {
         );
         this.router.navigateParam({
             search: ev.target.value,
+            pageIndex: 0,
         });
     }
 

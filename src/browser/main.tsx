@@ -3,6 +3,7 @@ import { useState, type ReactNode, type MouseEvent } from 'react';
 import { switchMap, of } from 'rxjs';
 import 'lazysizes';
 import { Catalog, Navigation, InvalidNamespace, useStream } from './app/react/workspace';
+import { Icon } from './app/react/icons';
 import { EditorView } from './app/react/editor';
 import { ListModel } from './app/list/list.component';
 import { EditorModel } from './app/editor/editor.component';
@@ -54,7 +55,7 @@ function Account() {
     <aside className="account">
       {user ? (
         <>
-          <button aria-expanded={opened} onClick={() => setOpened(!opened)}>
+          <button className="button" type="button" aria-expanded={opened} onClick={() => setOpened(!opened)}>
             {user.avatar_url && <img alt="" src={user.avatar_url} />} {user.name || user.login}
           </button>
           {opened && (
@@ -74,14 +75,15 @@ function Account() {
           )}
         </>
       ) : (
-        <button disabled={busy} onClick={login}>
+        <button className="button account-login" type="button" disabled={busy} onClick={login}>
+          <Icon name="login" />
           {busy ? '正在登录' : '登录'}
         </button>
       )}
     </aside>
   );
 }
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, isCatalog }: { children: ReactNode; isCatalog: boolean }) {
   const notice = useStream(notifications.current, null);
   function follow(e: MouseEvent) {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -93,10 +95,10 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="shell" onClick={follow}>
       <header className="app-nav">
-        <div>
-          <Navigation back={() => history.back()} repository={repo.root} />
+        <div className="nav-inner">
+          <Navigation back={() => history.back()} repository={repo.root} isCatalog={isCatalog} />
+          <Account />
         </div>
-        <Account />
       </header>
       <div className="page-content">{children}</div>
       {notice && (
@@ -139,7 +141,7 @@ function renderRoute() {
     title.title = '无法识别的命名空间';
     content = <InvalidNamespace />;
   }
-  root.render(<Shell>{content}</Shell>);
+  root.render(<Shell isCatalog={route.page === 'list'}>{content}</Shell>);
 }
 window.addEventListener('popstate', renderRoute);
 renderRoute();

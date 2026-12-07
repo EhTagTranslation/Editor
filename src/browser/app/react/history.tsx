@@ -5,6 +5,7 @@ import MarkdownIt from 'markdown-it';
 import type { CommitHistory, NamespaceName, Signature } from '#shared/interfaces/ehtag';
 import type { EditorModel } from '../editor/editor.component';
 import { HttpErrorResponse } from '#browser/services/http';
+import { Icon } from './icons';
 import { notifications } from '#browser/services/notifications';
 
 const markdown = new MarkdownIt({ html: false, linkify: true });
@@ -57,9 +58,16 @@ export function History({ model, namespace, raw }: { model: EditorModel; namespa
     });
   }
   return (
-    <section>
-      <h3>编辑日志</h3>
-      {(state === 'idle' || state === 'error') && <button onClick={load}>{state === 'idle' ? '加载' : '重试'}</button>}
+    <section className="history-panel">
+      <header className="aside-heading">
+        <Icon name="history" />
+        <h2>编辑日志</h2>
+        {(state === 'idle' || state === 'error') && (
+          <button className="button" type="button" onClick={load}>
+            {state === 'idle' ? '加载' : '重试'}
+          </button>
+        )}
+      </header>
       {state === 'loading' && <p role="status">正在加载编辑日志</p>}
       {state === 'error' && <p role="alert">编辑日志加载失败，请重试。</p>}
       {state === 'missing' && <p role="status">{message}</p>}
@@ -71,13 +79,15 @@ export function History({ model, namespace, raw }: { model: EditorModel; namespa
             const [subject, ...lines] = commit.message.trim().split('\n');
             const url = model.dbRepo.resolve('commit/' + commit.sha);
             return (
-              <article key={commit.sha}>
+              <article className="history-entry" key={commit.sha}>
                 <a href={url} target="_blank" rel="noreferrer">
                   {subject}
                 </a>
                 {lines.join('').trim() && (
                   <details>
-                    <summary>提交备注</summary>
+                    <summary className="icon-button" title="提交备注" aria-label="提交备注">
+                      <Icon name="more" />
+                    </summary>
                     <div
                       className="md-container"
                       dangerouslySetInnerHTML={{ __html: markdown.render(lines.join('\n')) }}
@@ -103,6 +113,10 @@ export function History({ model, namespace, raw }: { model: EditorModel; namespa
                   {commit.sha.slice(0, 7)}
                 </a>{' '}
                 <button
+                  className="icon-button"
+                  type="button"
+                  title="复制完整提交编号"
+                  aria-label="复制完整提交编号"
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(commit.sha);
@@ -112,7 +126,7 @@ export function History({ model, namespace, raw }: { model: EditorModel; namespa
                     }
                   }}
                 >
-                  复制完整提交编号
+                  <Icon name="copy" />
                 </button>
               </article>
             );

@@ -2,11 +2,12 @@ import { History } from './history';
 import { useMemo, useState } from 'react';
 import type { EditorModel, TagSuggestOption } from '../editor/editor.component';
 import { MarkdownPipe } from '../shared/pipe/markdown.pipe';
-import { editPath, useStream } from './workspace';
+import { editPath, imageFallback, useStream } from './workspace';
+import { Icon } from './icons';
 
 const fields = { raw: '原始标签', name: '名称', intro: '描述', links: '外部链接' };
 type Field = keyof typeof fields;
-const fieldKeys = Object.keys(fields) as Field[];
+const translationFields = ['name', 'intro', 'links'] as const;
 const searches = [
   ['表站', 'https://e-hentai.org/?f_search=%mns%22%raw$%22'],
   ['里站', 'https://exhentai.org/?f_search=%mns%22%raw$%22'],
@@ -63,158 +64,306 @@ export function EditorView({ model }: { model: EditorModel }) {
   function change(key: Field | 'namespace', value: string) {
     model.change(key, value);
   }
-  const reason = !token
-    ? '请先登录'
-    : !editable
-      ? '该命名空间只读'
+  const reason = !editable
+    ? '该命名空间只读'
+    : !token
+      ? '请先登录'
       : model.invalid('raw') || model.invalid('name')
         ? '请检查填写的内容'
         : !dirty
           ? '没有更改'
           : '';
-  return (
-    <main className={'editing' + (previewing ? ' previewing' : '')}>
-      <header>
-        <h1>{create ? '创建标签' : '修改标签'}</h1>
-        {!create && (
-          <a data-workspace-link href={editPath(ns || 'artist', '*new') + '?' + new URLSearchParams(values)}>
-            以此为模板新建
-          </a>
-        )}
-        <a href={model.dbRepo.resolve('wiki/参与翻译')} target="_blank" rel="noreferrer">
-          参与翻译指南 ↗
-        </a>
-      </header>
-      <div className="panes">
-        <section className="form-pane">
-          <label>
-            命名空间
-            <select disabled={!create} value={ns ?? ''} onChange={(e) => change('namespace', e.target.value)}>
-              {model.nsOptions.map((n) => (
-                <option key={n} value={n}>
-                  {db?.data[n].frontMatters.name} · {n}
-                </option>
-              ))}
-            </select>
-          </label>
-          <small>{front?.description}</small>
-          {!editable && ns && (
-            <p>
-              该命名空间请{' '}
-              <a
-                href={model.dbRepo.issue(values.raw, ns, create, values.name, values.intro, values.links)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                提交 ISSUE 讨论
-              </a>{' '}
-              或{' '}
-              <a href={model.dbRepo.edit('database/' + ns + '.md')} target="_blank" rel="noreferrer">
-                通过 PR 修改
-              </a>
-              。
-            </p>
+  const hasEntry = Object.values(values).some((value) => value.trim());
+
+  function renderField(key: Field) {
+    const required = key === 'raw' || key === 'name';
+    const invalid = !!touched[key] && model.invalid(key);
+    const props = {
+      id: 'tag-' + key,
+      value: values[key],
+      disabled: key === 'raw' && !create,
+      placeholder:
+        front?.example?.[key] ||
+        { raw: '输入原始标签', name: '输入中文译名', intro: '添加标签描述', links: '添加相关链接' }[key],
+      'aria-describedby': (invalid ? 'error-' : 'hint-') + key,
+      'aria-invalid': invalid || undefined,
+      required,
+      autoComplete: 'off',
+      onFocus: () => setFocused(key),
+      onBlur: () => setTouched((t) => ({ ...t, [key]: true })),
+      onChange: (e: { target: { value: string } }) => change(key, e.target.value),
+    };
+    const hasSearch = (key === 'raw' || key === 'name') && values[key];
+    return (
+      <div
+        className={'field field-' + key}
+        key={key}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
+        }}
+      >
+        <div className="field-label">
+          <label htmlFor={props.id}>{fields[key]}</label>
+          {required && !(key === 'raw' && !create) && (
+            <span className="required" aria-hidden="true">
+              *
+            </span>
           )}
-          {front?.rules?.map((r, i) => (
-            <div
-              key={i}
-              className="md-container"
-              dangerouslySetInnerHTML={{ __html: model.html(markdown.transform(r)) }}
-            />
-          ))}
-          {fieldKeys.map((key) => {
-            const props = {
-              id: 'tag-' + key,
-              value: values[key],
-              disabled: key === 'raw' && !create,
-              placeholder: front?.example?.[key] ?? '',
-              'aria-describedby': 'hint-' + key,
-              required: key === 'name' || key === 'raw',
-              autoComplete: 'off',
-              onFocus: () => setFocused(key),
-              onBlur: () => setTouched((t) => ({ ...t, [key]: true })),
-              onChange: (e: { target: { value: string } }) => change(key, e.target.value),
-            };
-            return (
-              <div
-                className="field"
-                key={key}
-                onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
-                }}
-              >
-                <label htmlFor={props.id}>{fields[key]}</label>
-                {key === 'intro' || key === 'links' ? <textarea rows={3} {...props} /> : <input {...props} />}
-                <small id={'hint-' + key}>{hints[key]}</small>
-                {touched[key] && model.invalid(key) && (
-                  <small role="alert">
-                    {key === 'raw'
-                      ? '至少两个字符，可使用字母、数字、空格、点或连字符，首尾不能有空格。'
-                      : '必须填写名称'}
-                  </small>
-                )}
-                {key === 'raw' && focused === key && (
-                  <div className="suggestions">
-                    {suggestions?.loading && '正在查找建议…'}
-                    {suggestions?.suggestion.map((option, i) => (
-                      <SuggestionButton key={i} option={option} />
-                    ))}
-                  </div>
-                )}
-                {(key === 'raw' || key === 'name') && values[key] && (
-                  <details>
-                    <summary>搜索{fields[key]}</summary>
-                    {searches
-                      .filter((_, i) => key === 'raw' || i >= 3)
-                      .map(([label, url]) => (
-                        <button
-                          key={label}
-                          onClick={() => model.searchExternal(url.endsWith('=') ? url + '%' + key : url)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                  </details>
-                )}
+          {!required && <span className="muted">选填</span>}
+        </div>
+        <div className={'field-control' + (hasSearch ? ' has-tool' : '')}>
+          {key === 'intro' || key === 'links' ? <textarea rows={2} {...props} /> : <input {...props} />}
+          {hasSearch && (
+            <details className="field-tool">
+              <summary className="icon-button" title={'搜索' + fields[key]} aria-label={'搜索' + fields[key]}>
+                <Icon name="search" />
+              </summary>
+              <div className="field-menu">
+                {searches
+                  .filter((_, i) => key === 'raw' || i >= 3)
+                  .map(([label, url]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={(e) => {
+                        model.searchExternal(url.endsWith('=') ? url + '%' + key : url);
+                        e.currentTarget.closest('details')?.removeAttribute('open');
+                      }}
+                    >
+                      {label}
+                      <Icon name="external" />
+                    </button>
+                  ))}
               </div>
-            );
-          })}
-        </section>
-        <section className="preview-pane">
-          <h2>预览</h2>
-          {fieldKeys.map((key) => (
-            <section key={key}>
-              <h3>{fields[key]}</h3>
-              {key === 'raw' ? (
-                values.raw
-              ) : (
-                <div
-                  className={'md-container eh-' + key}
-                  dangerouslySetInnerHTML={{ __html: model.html(preview?.[key] ?? '') }}
-                />
+            </details>
+          )}
+          {key === 'raw' && focused === key && (suggestions?.loading || !!suggestions?.suggestion.length) && (
+            <div className="suggestions">
+              {suggestions.loading && <small role="status">正在查找建议…</small>}
+              {suggestions.suggestion.map((option) => (
+                <SuggestionButton key={option.suggest.namespace + ':' + option.suggest.raw} option={option} />
+              ))}
+            </div>
+          )}
+        </div>
+        <small id={'hint-' + key} className={key === 'links' || (key === 'raw' && !create) ? 'field-hint' : 'sr-only'}>
+          {hints[key]}
+        </small>
+        {invalid && (
+          <small id={'error-' + key} className="field-error" role="alert">
+            {key === 'raw' ? '至少两个字符，可使用字母、数字、空格、点或连字符，首尾不能有空格。' : '必须填写名称'}
+          </small>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <main className={'editing workbench' + (previewing ? ' previewing' : '')}>
+      <header className="page-heading">
+        <div>
+          <a className="breadcrumb" data-workspace-link href={'/list/' + (ns || 'all')}>
+            标签库 <Icon name="next" />
+          </a>
+          <h1>{create ? '创建标签' : '修改标签'}</h1>
+        </div>
+        <div className="heading-tools">
+          {!create && (
+            <a className="icon-button" title="新建标签" aria-label="新建标签" data-workspace-link href="/edit">
+              <Icon name="plus" />
+            </a>
+          )}
+          {!create && (
+            <a
+              className="icon-button"
+              title="以此为模板新建"
+              aria-label="以此为模板新建"
+              data-workspace-link
+              href={editPath(ns || 'artist', '*new') + '?' + new URLSearchParams(values)}
+            >
+              <Icon name="copy" />
+            </a>
+          )}
+          <a
+            className="icon-button"
+            href={model.dbRepo.resolve('wiki/参与翻译')}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="参与翻译指南"
+            title="参与翻译指南"
+          >
+            <Icon name="help" />
+          </a>
+        </div>
+      </header>
+      <div className="editor-tabs" aria-label="编辑视图">
+        <button type="button" aria-pressed={!previewing} aria-controls="tag-form" onClick={() => setPreviewing(false)}>
+          <Icon name="pencil" /> 编辑
+        </button>
+        <button type="button" aria-pressed={previewing} aria-controls="tag-preview" onClick={() => setPreviewing(true)}>
+          <Icon name="book" /> 预览
+        </button>
+      </div>
+      <div className="panes">
+        <div className="form-pane">
+          <div className="form-fields" id="tag-form">
+            <section className="form-section" aria-labelledby="identity-title">
+              <h2 id="identity-title">标签标识</h2>
+              <div className="identity-fields">
+                <div className="field">
+                  <div className="field-label">
+                    <label htmlFor="tag-namespace">命名空间</label>
+                    {create && (
+                      <span className="required" aria-hidden="true">
+                        *
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    id="tag-namespace"
+                    disabled={!create}
+                    value={ns ?? ''}
+                    onChange={(e) => change('namespace', e.target.value)}
+                  >
+                    {model.nsOptions.map((n) => (
+                      <option key={n} value={n}>
+                        {db?.data[n].frontMatters.name} · {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {renderField('raw')}
+              </div>
+              {!editable && ns && (
+                <div className="restriction">
+                  <Icon name="lock" />
+                  <div>
+                    <strong>此命名空间仅供查看</strong>
+                    <p>
+                      <a
+                        href={model.dbRepo.issue(values.raw, ns, create, values.name, values.intro, values.links)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        提交 ISSUE 讨论
+                      </a>
+                      {' 或 '}
+                      <a href={model.dbRepo.edit('database/' + ns + '.md')} target="_blank" rel="noreferrer">
+                        通过 PR 修改
+                      </a>
+                    </p>
+                  </div>
+                </div>
               )}
             </section>
-          ))}
+            <section className="form-section" aria-labelledby="translation-title">
+              <div className="section-heading">
+                <h2 id="translation-title">翻译内容</h2>
+                <span>支持 Markdown</span>
+              </div>
+              {translationFields.map(renderField)}
+            </section>
+          </div>
+          <footer className="editor-actions">
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="重置"
+              title="重置"
+              onClick={() => {
+                setPreviewing(false);
+                setTouched({});
+                model.reset();
+              }}
+            >
+              <Icon name="refresh" />
+            </button>
+            <small id="submit-status">
+              {reason && (
+                <>
+                  <Icon name={!token || !editable ? 'lock' : 'alert'} /> {reason === '请先登录' ? '登录后提交' : reason}
+                </>
+              )}
+            </small>
+            <button
+              className="button primary"
+              type="button"
+              aria-describedby="submit-status"
+              disabled={!!reason || busy}
+              onClick={() => void model.submit()}
+            >
+              {busy ? '提交中…' : '提交'}
+            </button>
+          </footer>
+        </div>
+        <aside className="editor-aside">
+          <section
+            className="preview-pane"
+            id="tag-preview"
+            aria-labelledby="preview-title"
+            onErrorCapture={imageFallback}
+          >
+            <header className="aside-heading">
+              <Icon name="book" />
+              <h2 id="preview-title">条目预览</h2>
+            </header>
+            {hasEntry ? (
+              <article className="entry-preview">
+                <div className="entry-identity">
+                  {ns && <span className="namespace">{ns}</span>}
+                  {raw && <span className="entry-raw">{raw}</span>}
+                </div>
+                <div
+                  role="heading"
+                  aria-level={3}
+                  className={'entry-name md-container eh-name' + (name ? '' : ' muted')}
+                >
+                  {preview?.name ? (
+                    <span dangerouslySetInnerHTML={{ __html: model.html(preview.name) }} />
+                  ) : (
+                    name || '未填写译名'
+                  )}
+                </div>
+                {preview?.intro && (
+                  <div
+                    className="entry-description md-container"
+                    dangerouslySetInnerHTML={{ __html: model.html(preview.intro) }}
+                  />
+                )}
+                {preview?.links && (
+                  <section className="entry-links">
+                    <h4>外部链接</h4>
+                    <div className="md-container" dangerouslySetInnerHTML={{ __html: model.html(preview.links) }} />
+                  </section>
+                )}
+              </article>
+            ) : (
+              <div className="empty-preview">
+                <Icon name="tag" />
+                <p>填写原始标签或译名后，条目将显示在这里。</p>
+              </div>
+            )}
+          </section>
+          {front && (
+            <details className="namespace-guide">
+              <summary>
+                <Icon name="help" /> <span>{front.name} · 命名空间指南</span> <Icon name="down" />
+              </summary>
+              <div className="guide-content">
+                <p>{front.description}</p>
+                {front.rules?.map((rule, i) => (
+                  <div
+                    className="md-container"
+                    key={i}
+                    dangerouslySetInnerHTML={{ __html: model.html(markdown.transform(rule)) }}
+                  />
+                ))}
+              </div>
+            </details>
+          )}
           {!create && ns && raw && <History key={ns + raw} model={model} namespace={ns} raw={raw} />}
-        </section>
+        </aside>
       </div>
-      <footer>
-        <button
-          onClick={() => {
-            setPreviewing(false);
-            model.reset();
-          }}
-        >
-          重置
-        </button>
-        <button className="mobile-preview" onClick={() => setPreviewing(!previewing)}>
-          {previewing ? '编辑' : '预览'}
-        </button>
-        <small>{reason}</small>
-        <button className="primary" disabled={!!reason || busy} onClick={() => void model.submit()}>
-          {busy ? '提交中…' : '提交'}
-        </button>
-      </footer>
     </main>
   );
 }

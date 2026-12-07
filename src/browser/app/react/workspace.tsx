@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type { Observable } from 'rxjs';
 import { isNamespaceName } from '#shared/namespace';
 import { NamespaceName } from '#shared/interfaces/ehtag';
 import type { ListModel, RenderedETItem } from '../list/list.component';
+import { Icon } from './icons';
 
 export function useStream<T>(source: Observable<T>, initial: T): T {
   const [value, setValue] = useState(initial);
@@ -13,23 +14,44 @@ export function useStream<T>(source: Observable<T>, initial: T): T {
   return value;
 }
 
-export function Navigation({ back, repository }: { back: () => void; repository: string }) {
+export function Navigation({
+  back,
+  repository,
+  isCatalog,
+}: {
+  back: () => void;
+  repository: string;
+  isCatalog: boolean;
+}) {
   return (
     <nav aria-label="主导航">
-      <button onClick={back} aria-label="返回">
-        ←
+      <button className="icon-button back" type="button" onClick={back} aria-label="返回" title="返回">
+        <Icon name="back" />
       </button>
       <a data-workspace-link className="brand" href="/">
-        EhTag Editor
+        <img src="/favicon.svg" width="26" height="26" alt="" />
+        <span>
+          EhTag <span className="brand-product">Editor</span>
+        </span>
       </a>
-      <a data-workspace-link href="/list/all">
-        标签库
+      <a
+        data-workspace-link
+        className="nav-library"
+        aria-label="标签库"
+        aria-current={isCatalog ? 'page' : undefined}
+        href="/list/all"
+      >
+        <Icon name="book" /> <span>标签库</span>
       </a>
-      <a data-workspace-link href="/edit">
-        新建标签
-      </a>
-      <a className="repository" href={repository} target="_blank" rel="noreferrer">
-        GitHub ↗
+      <a
+        className="icon-button repository"
+        href={repository}
+        target="_blank"
+        rel="noreferrer"
+        aria-label="GitHub"
+        title="GitHub"
+      >
+        <Icon name="github" />
       </a>
     </nav>
   );
@@ -37,19 +59,24 @@ export function Navigation({ back, repository }: { back: () => void; repository:
 
 export function InvalidNamespace() {
   return (
-    <main className="invalid">
-      <h1>无法识别的命名空间</h1>
-      <p>
-        该标签尚未正式添加至 E-Hentai 标签系统。在提供翻译前，需要在
-        <a href="https://forums.e-hentai.org/index.php?showtopic=246656" target="_blank" rel="noreferrer">
-          {' '}
-          E-Hentai 论坛{' '}
+    <main className="invalid workbench">
+      <div className="state-panel">
+        <div className="state-symbol">
+          <Icon name="alert" />
+        </div>
+        <h1>无法识别的命名空间</h1>
+        <p>
+          该标签尚未正式添加至 E-Hentai 标签系统。提供翻译前，请在
+          <a href="https://forums.e-hentai.org/index.php?showtopic=246656" target="_blank" rel="noreferrer">
+            {' '}
+            E-Hentai 论坛{' '}
+          </a>
+          发帖将标签移动到合适的命名空间。
+        </p>
+        <a data-workspace-link className="button" href="/list/all">
+          返回标签库
         </a>
-        发帖将该标签移动到合适的命名空间。
-      </p>
-      <a data-workspace-link href="/list/all">
-        返回标签库
-      </a>
+      </div>
     </main>
   );
 }
@@ -59,6 +86,16 @@ type Column = keyof typeof columns;
 const keys = Object.keys(columns) as Column[];
 export const editPath = (ns: string, raw: string) => '/edit/' + encodeURIComponent(ns) + '/' + encodeURIComponent(raw);
 
+export function imageFallback(event: SyntheticEvent<HTMLElement>) {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.matches('[ehimg]')) return;
+  image.hidden = true;
+  const fallback = document.createElement('span');
+  fallback.className = 'image-fallback';
+  fallback.textContent = image.alt ? '图片不可用 · ' + image.alt : '图片不可用';
+  image.replaceWith(fallback);
+}
+
 export function Catalog({ model }: { model: ListModel }) {
   const ns = useStream(model.namespace, null);
   const search = useStream(model.search, '');
@@ -66,17 +103,22 @@ export function Catalog({ model }: { model: ListModel }) {
   const rows = useStream(model.pagedTags, []);
   const filtered = useStream(model.filteredTags, []);
   const loading = useStream(model.loading, true);
+  const failed = useStream(model.loadFailed, false);
   const size = useStream(model.pageSize, 10);
   const page = useStream(model.pageIndex, 0);
   const sort = useStream(model.sortBy, null);
   const direction = useStream(model.sortDirection, '');
   const activeColumns = keys.filter((k) => !ns || k !== 'namespace');
   const change = (params: Record<string, string | number>) => model.navigateParam(params);
+  const resultCount = filtered.length;
+  const hasResults = resultCount > 0;
+  const clearSearch = () => change({ search: '', pageIndex: 0 });
+
   function cell(row: RenderedETItem, key: Column): ReactNode {
-    if (key === 'namespace')
+    if (key === 'namespace') {
       return (
         <a
-          data-workspace-link
+          className="namespace"
           href={'/list/' + row.namespace}
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -87,6 +129,7 @@ export function Catalog({ model }: { model: ListModel }) {
           {row.namespace}
         </a>
       );
+    }
     const html = (value: string, rendered: boolean) => ({ __html: model.markHtml(value, search, rendered) });
     if (key === 'raw') {
       const label = <span dangerouslySetInnerHTML={html(row.raw, false)} />;
@@ -94,7 +137,7 @@ export function Catalog({ model }: { model: ListModel }) {
         <a
           href={'/list/' + row.raw}
           onClick={(e) => {
-            if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             model.setNs(isNamespaceName(row.raw) ? row.raw : undefined);
           }}
@@ -106,40 +149,78 @@ export function Catalog({ model }: { model: ListModel }) {
       );
     }
     const rendered = { name: row.renderedName, intro: row.renderedIntro, links: row.renderedLinks };
-    return <div className={'md-container eh-' + key} dangerouslySetInnerHTML={html(rendered[key], true)} />;
+    return rendered[key] ? (
+      <div className={'md-container eh-' + key} dangerouslySetInnerHTML={html(rendered[key], true)} />
+    ) : (
+      <span className="no-cell" aria-label="无">
+        —
+      </span>
+    );
   }
+
   return (
-    <main className={'catalog show-img-' + images}>
-      <header>
-        <h1>标签库</h1>
-        <a data-workspace-link className="primary" href={editPath(ns || 'artist', '*new')}>
-          ＋ 新建标签
+    <main className={'catalog workbench show-img-' + images}>
+      <header className="page-heading">
+        <div>
+          <h1>标签库</h1>
+        </div>
+        <a data-workspace-link className="button primary" href={editPath(ns || 'artist', '*new')}>
+          <Icon name="plus" /> <span>新建标签</span>
         </a>
       </header>
-      <div className="filters">
-        <label>
-          搜索
-          <input
-            type="search"
-            placeholder="标签、译名或 /正则表达式/"
-            value={search}
-            onPaste={(e) => model.pasting(e.nativeEvent)}
-            onChange={(e) => change({ search: e.target.value, pageIndex: 0 })}
-          />
-        </label>
-        {search && <small>{model.regexMode(search) ? '正则表达式' : '普通文本'}</small>}
-        <label>
-          命名空间
-          <select value={ns ?? ''} onChange={(e) => model.setNs(NamespaceName.find((n) => n === e.target.value))}>
+      <div className="filters" aria-label="筛选标签">
+        <div className="filter-search">
+          <label htmlFor="catalog-search">搜索标签</label>
+          <div className="search-box">
+            <Icon name="search" />
+            <input
+              id="catalog-search"
+              type="text"
+              role="searchbox"
+              inputMode="search"
+              placeholder="输入标签、译名或 /正则表达式/"
+              value={search}
+              onPaste={(e) => model.pasting(e.nativeEvent)}
+              onChange={(e) => change({ search: e.target.value, pageIndex: 0 })}
+            />
+            {search && (
+              <>
+                <span
+                  className="search-mode"
+                  aria-label={model.regexMode(search) ? '正则表达式' : '普通文本'}
+                  title={model.regexMode(search) ? '正则表达式' : '普通文本'}
+                >
+                  {model.regexMode(search) ? '.*' : 'Ab'}
+                </span>
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label="清除搜索"
+                  title="清除搜索"
+                >
+                  <Icon name="close" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        <label className="filter-select">
+          <span>命名空间</span>
+          <select
+            aria-label="命名空间"
+            value={ns ?? ''}
+            onChange={(e) => model.setNs(NamespaceName.find((n) => n === e.target.value))}
+          >
             <option value="">全部命名空间</option>
             {NamespaceName.map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
         </label>
-        <label>
-          图片显示
-          <select value={images} onChange={(e) => change({ showImg: e.target.value })}>
+        <label className="filter-select">
+          <span>图片显示</span>
+          <select aria-label="图片显示" value={images} onChange={(e) => change({ showImg: e.target.value })}>
             <option value="none">全部隐藏</option>
             <option value="no-r18">模糊 R18</option>
             <option value="no-r18g">模糊 R18G</option>
@@ -147,82 +228,177 @@ export function Catalog({ model }: { model: ListModel }) {
           </select>
         </label>
       </div>
-      <div className="results" onCopy={(e) => model.copying(e.nativeEvent)}>
-        {loading ? (
-          <p role="status">正在加载标签…</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                {activeColumns.map((k) => (
-                  <th
-                    key={k}
-                    aria-sort={sort === k && direction ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}
-                  >
-                    <button
-                      onClick={() =>
-                        change({
-                          sortBy: k,
-                          sortDirection: sort !== k || !direction ? 'asc' : direction === 'asc' ? 'desc' : '',
-                        })
-                      }
-                    >
-                      {columns[k]} {sort === k && direction ? (direction === 'asc' ? '↑' : '↓') : '↕'}
-                    </button>
-                  </th>
+      <section className="result-panel" aria-label="标签结果" aria-busy={loading && !failed}>
+        <div className="result-toolbar">
+          <p className="result-count" aria-live="polite">
+            {hasResults ? (
+              <>
+                <strong>{resultCount.toLocaleString('zh-CN')}</strong> 个标签
+              </>
+            ) : loading ? (
+              '标签结果'
+            ) : (
+              '0 个标签'
+            )}
+          </p>
+          <label className="mobile-sort">
+            <span className="sr-only">排序</span>
+            <select
+              aria-label="排序"
+              value={sort && direction ? sort + ':' + direction : ''}
+              onChange={(e) => {
+                const [sortBy, sortDirection = ''] = e.target.value.split(':');
+                change({ sortBy, sortDirection });
+              }}
+            >
+              <option value="">默认排序</option>
+              {activeColumns.map((key) =>
+                ['asc', 'desc'].map((dir) => (
+                  <option key={key + dir} value={key + ':' + dir}>
+                    {columns[key]} · {dir === 'asc' ? '升序' : '降序'}
+                  </option>
+                )),
+              )}
+            </select>
+          </label>
+          <div className="pagination" aria-label="分页">
+            <label>
+              每页{' '}
+              <select
+                value={size}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  change({ pageSize: next, pageIndex: Math.floor((page * size) / next) });
+                }}
+              >
+                {[10, 25, 50, 100].map((n) => (
+                  <option key={n}>{n}</option>
                 ))}
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.namespace + ':' + r.raw}>
+              </select>
+            </label>
+            <span className="page-range">
+              {rows.length ? page * size + 1 : 0}–{rows.length ? page * size + rows.length : 0}
+            </span>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="上一页"
+              title="上一页"
+              disabled={!page}
+              onClick={() => change({ pageIndex: page - 1 })}
+            >
+              <Icon name="previous" />
+            </button>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="下一页"
+              title="下一页"
+              disabled={(page + 1) * size >= resultCount}
+              onClick={() => change({ pageIndex: page + 1 })}
+            >
+              <Icon name="next" />
+            </button>
+          </div>
+        </div>
+        <div className="results" onCopy={(e) => model.copying(e.nativeEvent)} onErrorCapture={imageFallback}>
+          {!rows.length ? (
+            <div className="state-panel">
+              <div className="state-symbol">
+                {loading && !failed ? <span className="spinner" /> : <Icon name={failed ? 'alert' : 'search'} />}
+              </div>
+              <strong role={failed ? 'alert' : 'status'}>
+                {failed ? '无法加载标签库' : loading ? '正在加载标签…' : '没有匹配的标签'}
+              </strong>
+              {failed ? (
+                <>
+                  <p>请检查网络连接后重试。</p>
+                  <button className="button" type="button" onClick={() => model.retryLoad()}>
+                    重试
+                  </button>
+                </>
+              ) : (
+                !loading &&
+                search && (
+                  <button className="button" type="button" onClick={clearSearch}>
+                    清除搜索
+                  </button>
+                )
+              )}
+            </div>
+          ) : (
+            <table className="tag-table" role="table" aria-label="标签列表">
+              <thead role="rowgroup">
+                <tr role="row">
                   {activeColumns.map((k) => (
-                    <td key={k} data-label={columns[k]}>
-                      {cell(r, k)}
-                    </td>
+                    <th
+                      key={k}
+                      role="columnheader"
+                      scope="col"
+                      className={'col-' + k}
+                      aria-sort={sort === k && direction ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    >
+                      <button
+                        type="button"
+                        className="sort-button"
+                        onClick={() =>
+                          change({
+                            sortBy: k,
+                            sortDirection: sort !== k || !direction ? 'asc' : direction === 'asc' ? 'desc' : '',
+                          })
+                        }
+                      >
+                        {columns[k]}{' '}
+                        <Icon name={sort === k && direction ? (direction === 'asc' ? 'up' : 'down') : 'sort'} />
+                      </button>
+                    </th>
                   ))}
-                  <td>
-                    {model.editableNs.includes(r.namespace) ? (
-                      <a data-workspace-link href={editPath(r.namespace, r.raw)}>
-                        编辑
-                      </a>
-                    ) : (
-                      <span title="请提交 ISSUE 讨论或通过 PR 修改">只读</span>
-                    )}
-                  </td>
+                  <th scope="col" className="col-action">
+                    <span className="sr-only">操作</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {!loading && !rows.length && <p role="status">没有匹配的标签</p>}
-      </div>
-      <footer>
-        <label>
-          每页{' '}
-          <select
-            value={size}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              change({ pageSize: next, pageIndex: Math.floor((page * size) / next) });
-            }}
-          >
-            {[10, 25, 50, 100].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <span>
-          {filtered.length ? page * size + 1 : 0}–{Math.min((page + 1) * size, filtered.length)} / {filtered.length}
-        </span>
-        <button disabled={!page} onClick={() => change({ pageIndex: page - 1 })}>
-          上一页
-        </button>
-        <button disabled={(page + 1) * size >= filtered.length} onClick={() => change({ pageIndex: page + 1 })}>
-          下一页
-        </button>
-      </footer>
+              </thead>
+              <tbody role="rowgroup">
+                {rows.map((row) => (
+                  <tr key={row.namespace + ':' + row.raw} role="row">
+                    {activeColumns.map((k) => (
+                      <td
+                        role="cell"
+                        className={'col-' + k + (k === 'links' && !row.renderedLinks ? ' empty-cell' : '')}
+                        key={k}
+                      >
+                        {cell(row, k)}
+                      </td>
+                    ))}
+                    <td role="cell" className="col-action">
+                      {model.editableNs.includes(row.namespace) ? (
+                        <a
+                          className="icon-button row-action"
+                          data-workspace-link
+                          href={editPath(row.namespace, row.raw)}
+                          title="编辑"
+                          aria-label="编辑"
+                        >
+                          <Icon name="pencil" />
+                        </a>
+                      ) : (
+                        <span
+                          className="icon-button readonly-action"
+                          title="请提交 ISSUE 讨论或通过 PR 修改"
+                          role="img"
+                          aria-label="只读"
+                        >
+                          <Icon name="lock" />
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
     </main>
   );
 }

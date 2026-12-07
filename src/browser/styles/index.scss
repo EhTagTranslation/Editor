@@ -1,131 +1,94 @@
 @use 'workspace';
-html {
-  min-width: 320px;
-}
-body {
-  margin: 0;
-}
-code {
-  background: rgba(128, 128, 64, 0.1);
-  border-radius: 4px;
-  font-family:
-    Consolas,
-    Courier New,
-    Courier,
-    monospace;
-  font-size: calc(100% - 2px);
-  padding: 2px 4px;
-}
 
 .md-container {
-  img[ehimg] {
-    border: transparent solid;
-    max-width: 300px;
-    max-height: 200px;
-
-    &[nsfw] {
-      border: yellow solid;
-    }
-
-    &[nsfw='R18G'] {
-      border: red solid;
-    }
-  }
+  overflow-wrap: anywhere;
 
   p {
-    line-height: 1.25em;
-    margin: 0.5em 0;
+    margin: 0 0 0.65em;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+  a {
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  code {
+    font-family: var(--mono);
+    background: var(--subtle);
+  }
+
+  img[ehimg] {
+    display: block;
+    height: auto;
+    max-width: min(100%, 300px);
+    max-height: 200px;
+    object-fit: contain;
+    margin-block: 6px;
+    border-radius: 3px;
+
+    &[nsfw] {
+      outline: 1px solid #a5631a;
+    }
+    &[nsfw='R18G'] {
+      outline-color: #b23c42;
+    }
   }
 
   abbr {
-    margin: 0 2px;
-
-    &::after {
-      font-size: 70%;
-    }
-
+    margin-inline: 2px;
     &:not([title]) {
-      text-decoration: red wavy underline;
-
-      &::after {
-        content: ' (无效的标签引用) ';
-      }
+      text-decoration: #b23c42 wavy underline;
     }
-
-    &[title] {
-      text-decoration: dotted underline;
-
-      &::after {
-        content: ' (' attr(title) ') ';
-      }
+    &:not([title])::after {
+      content: ' (无效的标签引用) ';
+      font-size: 80%;
+    }
+    &[title]::after {
+      content: ' (' attr(title) ') ';
+      font-size: 80%;
     }
   }
 }
 
-td .md-container p {
-  margin: 6px 0;
+.eh-name img[ehimg] {
+  display: inline-block;
+  max-width: 2em;
+  max-height: 1.25em;
+  margin: 0 0.15em;
+  vertical-align: text-bottom;
+}
 
-  &:first-child {
-    margin-top: 0;
-  }
+.image-fallback {
+  display: inline-block;
+  padding: 2px 6px;
+  background: var(--subtle);
+  color: var(--muted);
+  border-radius: 4px;
+  font-size: 12px;
+}
 
-  &:last-child {
-    margin-bottom: 0;
+.show-img-none {
+  img[ehimg],
+  img[ehimg] + br,
+  .image-fallback,
+  .image-fallback + br {
+    display: none;
   }
+}
+
+.show-img-no-r18 img[ehimg][nsfw],
+.show-img-no-r18g img[ehimg][nsfw='R18G'] {
+  filter: blur(12px);
+  clip-path: inset(0 round 4px);
 }
 
 .hide {
   display: none !important;
 }
-
 .lazyload {
   opacity: 0;
 }
-
 .lazyloading {
-  opacity: 1;
-  transition: opacity 300ms;
-}
-
-.shell {
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-.page-content {
-  flex: 1;
-  min-height: 0;
-}
-.account {
-  position: relative;
-  color: #182e2c;
-}
-.account img {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  vertical-align: middle;
-}
-.account-menu,
-.notice {
-  background: white;
-  padding: 12px;
-  border: 1px solid #cedbd5;
-  border-radius: 6px;
-  z-index: 4;
-}
-.account-menu {
-  position: absolute;
-  right: 0;
-  min-width: 6em;
-  display: grid;
-  gap: 8px;
-}
-.notice {
-  position: fixed;
-  right: 12px;
-  top: 60px;
-}
-.notice button {
-  margin-inline-start: 12px;
+  transition: opacity 180ms;
 }
