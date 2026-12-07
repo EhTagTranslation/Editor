@@ -5,6 +5,7 @@ import { isNamespaceName } from '#shared/namespace';
 import { NamespaceName } from '#shared/interfaces/ehtag';
 import type { ListModel, RenderedETItem } from '../list/list.component';
 import { Icon } from './icons';
+import { useCatalogVirtual } from './catalog-virtual';
 
 export function useStream<T>(source: Observable<T>, initial: T): T {
   const [value, setValue] = useState(initial);
@@ -123,8 +124,7 @@ function CatalogContents({ model }: { model: ListModel }) {
   const ns = useStream(model.namespace, null);
   const search = useStream(model.search, '');
   const images = useStream(model.showImg, 'none');
-  const rows = useStream(model.pagedTags, []);
-  const filtered = useStream(model.filteredTags, []);
+  const rows = useStream(model.orderedTags, []);
   const loading = useStream(model.loading, true);
   const failed = useStream(model.loadFailed, false);
   const size = useStream(model.pageSize, 10);
@@ -133,7 +133,16 @@ function CatalogContents({ model }: { model: ListModel }) {
   const direction = useStream(model.sortDirection, '');
   const activeColumns = keys.filter((k) => !ns || k !== 'namespace');
   const change = (params: Record<string, string | number>) => model.navigateParam(params);
-  const resultCount = filtered.length;
+  const resultCount = rows.length;
+  const legacyIndex =
+    Number.isSafeInteger(page) && Number.isSafeInteger(size) && page > 0 && size > 0 ? page * size : 0;
+  const routeKey = JSON.stringify([ns, search, sort, direction, page, size, images]);
+  const { bodyRef, toolbarRef, items, topSpacer, bottomSpacer, measureRow } = useCatalogVirtual(
+    rows,
+    routeKey,
+    legacyIndex,
+    loading && !failed,
+  );
   const hasResults = resultCount > 0;
   const clearSearch = () => change({ search: '', pageIndex: 0 });
 
@@ -248,7 +257,7 @@ function CatalogContents({ model }: { model: ListModel }) {
         </label>
       </div>
       <section className="result-panel" aria-label="标签结果" aria-busy={loading && !failed}>
-        <div className="result-toolbar">
+        <div className="result-toolbar" ref={toolbarRef}>
           <p className="result-count" aria-live="polite">
             {hasResults ? (
               <>
@@ -267,7 +276,7 @@ function CatalogContents({ model }: { model: ListModel }) {
               value={sort && direction ? sort + ':' + direction : ''}
               onChange={(e) => {
                 const [sortBy, sortDirection = ''] = e.target.value.split(':');
-                change({ sortBy, sortDirection });
+                change({ sortBy, sortDirection, pageIndex: 0 });
               }}
             >
               <option value="">默认排序</option>
@@ -280,51 +289,21 @@ function CatalogContents({ model }: { model: ListModel }) {
               )}
             </select>
           </label>
-          <div className="pagination" aria-label="分页">
-            <label>
-              每页{' '}
-              <select
-                value={size}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  change({ pageSize: next, pageIndex: Math.floor((page * size) / next) });
-                }}
-              >
-                {[10, 25, 50, 100].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-            <span className="page-range">
-              {rows.length ? page * size + 1 : 0}–{rows.length ? page * size + rows.length : 0}
-            </span>
-            <ActionTooltip label="上一页">
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="上一页"
-                aria-disabled={!page}
-                onClick={() => {
-                  if (page) change({ pageIndex: page - 1 });
-                }}
-              >
-                <Icon name="previous" />
-              </button>
-            </ActionTooltip>
-            <ActionTooltip label="下一页">
-              <button
-                className="icon-button"
-                type="button"
-                aria-label="下一页"
-                aria-disabled={(page + 1) * size >= resultCount}
-                onClick={() => {
-                  if ((page + 1) * size < resultCount) change({ pageIndex: page + 1 });
-                }}
-              >
-                <Icon name="next" />
-              </button>
-            </ActionTooltip>
-          </div>
+          {hasResults && (
+            <div className="catalog-scroll-tools">
+              <span>滚动浏览</span>
+              <ActionTooltip label="回到顶部">
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="回到顶部"
+                  onClick={() => window.scrollTo(0, 0)}
+                >
+                  <Icon name="up" />
+                </button>
+              </ActionTooltip>
+            </div>
+          )}
         </div>
         <div className="results" onCopy={(e) => model.copying(e.nativeEvent)} onErrorCapture={imageFallback}>
           {!rows.length ? (
@@ -352,9 +331,9 @@ function CatalogContents({ model }: { model: ListModel }) {
               )}
             </div>
           ) : (
-            <table className="tag-table" role="table" aria-label="标签列表">
+            <table className="tag-table" role="table" aria-label="标签列表" aria-rowcount={resultCount + 1}>
               <thead role="rowgroup">
-                <tr role="row">
+                <tr role="row" aria-rowindex={1}>
                   {activeColumns.map((k) => (
                     <th
                       key={k}
@@ -369,6 +348,7 @@ function CatalogContents({ model }: { model: ListModel }) {
                         onClick={() =>
                           change({
                             sortBy: k,
+                            pageIndex: 0,
                             sortDirection: sort !== k || !direction ? 'asc' : direction === 'asc' ? 'desc' : '',
                           })
                         }
@@ -383,40 +363,60 @@ function CatalogContents({ model }: { model: ListModel }) {
                   </th>
                 </tr>
               </thead>
-              <tbody role="rowgroup">
-                {rows.map((row) => (
-                  <tr key={row.namespace + ':' + row.raw} role="row">
-                    {activeColumns.map((k) => (
-                      <td
-                        role="cell"
-                        className={'col-' + k + (k === 'links' && !row.renderedLinks ? ' empty-cell' : '')}
-                        key={k}
-                      >
-                        {cell(row, k)}
-                      </td>
-                    ))}
-                    <td role="cell" className="col-action">
-                      {model.editableNs.includes(row.namespace) ? (
-                        <ActionTooltip label="编辑">
-                          <a
-                            className="icon-button row-action"
-                            data-workspace-link
-                            href={editPath(row.namespace, row.raw)}
-                            aria-label="编辑"
-                          >
-                            <Icon name="pencil" />
-                          </a>
-                        </ActionTooltip>
-                      ) : (
-                        <ActionTooltip label="请提交 ISSUE 讨论或通过 PR 修改">
-                          <span className="icon-button readonly-action" tabIndex={0} role="img" aria-label="只读">
-                            <Icon name="lock" />
-                          </span>
-                        </ActionTooltip>
-                      )}
-                    </td>
+              <tbody role="rowgroup" ref={bodyRef}>
+                {topSpacer > 0 && (
+                  <tr className="virtual-spacer" aria-hidden="true">
+                    <td colSpan={activeColumns.length + 1} style={{ height: topSpacer }} />
                   </tr>
-                ))}
+                )}
+                {items.map((item) => {
+                  const row = rows[item.index];
+                  return (
+                    <tr
+                      key={item.key}
+                      role="row"
+                      aria-rowindex={item.index + 2}
+                      data-index={item.index}
+                      data-striped={item.index % 2 === 1 || undefined}
+                      ref={measureRow}
+                    >
+                      {activeColumns.map((k) => (
+                        <td
+                          role="cell"
+                          className={'col-' + k + (k === 'links' && !row.renderedLinks ? ' empty-cell' : '')}
+                          key={k}
+                        >
+                          {cell(row, k)}
+                        </td>
+                      ))}
+                      <td role="cell" className="col-action">
+                        {model.editableNs.includes(row.namespace) ? (
+                          <ActionTooltip label="编辑">
+                            <a
+                              className="icon-button row-action"
+                              data-workspace-link
+                              href={editPath(row.namespace, row.raw)}
+                              aria-label="编辑"
+                            >
+                              <Icon name="pencil" />
+                            </a>
+                          </ActionTooltip>
+                        ) : (
+                          <ActionTooltip label="请提交 ISSUE 讨论或通过 PR 修改">
+                            <span className="icon-button readonly-action" tabIndex={0} role="img" aria-label="只读">
+                              <Icon name="lock" />
+                            </span>
+                          </ActionTooltip>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {bottomSpacer > 0 && (
+                  <tr className="virtual-spacer" aria-hidden="true">
+                    <td colSpan={activeColumns.length + 1} style={{ height: bottomSpacer }} />
+                  </tr>
+                )}
               </tbody>
             </table>
           )}

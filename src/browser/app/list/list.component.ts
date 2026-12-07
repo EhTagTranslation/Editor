@@ -158,6 +158,7 @@ export class ListModel {
         ]).pipe(
             tap(() => this.loading.next(true)),
             map((data) => this.getSortedData(data[0], ...data[1])),
+            tap(() => this.loading.next(false)),
             shareReplay({ bufferSize: 1, refCount: true }),
         );
 

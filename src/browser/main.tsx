@@ -123,6 +123,8 @@ const root = createRoot(document.getElementById('root')!);
 let active: RouteService | undefined;
 function renderRoute() {
   const route = resolveRoute(new URL(location.href));
+  // A virtual list has no target DOM row until its data is ready. Restore its anchor in the list instead.
+  history.scrollRestoration = route.page === 'list' ? 'manual' : 'auto';
   if (route.url.href !== location.href) history.replaceState(null, '', route.url);
   if (active?.current.value.url.pathname === route.url.pathname) {
     active.current.next(route);

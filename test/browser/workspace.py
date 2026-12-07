@@ -40,6 +40,10 @@ def intercept(route):
     if url.hostname == "localhost" and url.port == port:
         route.continue_()
         return
+    if url.hostname == "images.example.invalid" and url.path == "/fixture.svg":
+        route.fulfill(content_type="image/svg+xml",
+                      body='<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120"><rect width="160" height="120" fill="#5839a8"/></svg>')
+        return
     status, data = 200, {}
     headers = {"etag": '"abc"', "access-control-expose-headers": "etag"}
     if url.hostname == "github.com" and url.path == "/login/oauth/authorize":
@@ -139,11 +143,10 @@ with sync_playwright() as playwright:
     page.get_by_label("图片显示").select_option("no-r18")
     page.get_by_label("命名空间").select_option("artist")
     page.get_by_role("button", name="原始标签").click()
-    page.get_by_label("每页").select_option("25")
     page.reload()
     stored = parse_qs(urlsplit(page.url).query)
     assert stored == {"search": ["example"], "showImg": ["no-r18"], "sortBy": ["raw"],
-                      "sortDirection": ["asc"], "pageSize": ["25"], "pageIndex": ["0"]}, stored
+                      "sortDirection": ["asc"], "pageIndex": ["0"]}, stored
     expect(page.get_by_role("searchbox")).to_have_value("example")
     expect(page.locator("th[aria-sort=ascending]")).to_contain_text("原始标签")
     page.get_by_role("link", name="编辑", exact=True).click()
@@ -231,5 +234,68 @@ with sync_playwright() as playwright:
         page.goto(origin + route)
         expect(page).to_have_url(origin + target)
     expect(page.get_by_role("heading", name="无法识别的命名空间")).to_be_visible()
+    context.close()
+
+    db["data"][0]["data"] = {
+        f"virtual-{i:04d}": {
+            "name": f"条目 {i:04d}",
+            "intro": ("较长的描述用于验证行高会随内容变化。" * (30 if i % 16 == 0 else 1)
+                      + ("\n\n![样图](https://images.example.invalid/fixture.svg)" if i == 300 else "")),
+            "links": "",
+        }
+        for i in range(2000)
+    }
+    db["data"][0]["count"] = 2000
+    context = browser.new_context(service_workers="block")
+    context.route("**/*", intercept)
+    page = context.new_page()
+    page.set_default_timeout(12000)
+    page.goto(origin + "/list/artist?pageSize=25&pageIndex=12&showImg=all")
+    table = page.get_by_role("table", name="标签列表")
+    expect(table).to_have_attribute("aria-rowcount", "2001")
+    legacy_row = table.locator('tr[data-index="300"]')
+    expect(legacy_row).to_be_in_viewport()
+    assert table.locator("tr[data-index]").count() < 100
+    short_row = table.locator('tr[data-index="301"]')
+    tall_row = table.locator('tr[data-index="304"]')
+    assert tall_row.bounding_box()["height"] > short_row.bounding_box()["height"]
+    expect(legacy_row.locator("img")).to_be_visible()
+    page.wait_for_function("document.querySelector('tr[data-index=\"300\"] img')?.naturalHeight === 120")
+    assert legacy_row.bounding_box()["height"] > short_row.bounding_box()["height"]
+    legacy_row.get_by_role("link", name="编辑").click()
+    expect(page.get_by_role("heading", name="修改标签")).to_be_visible()
+    page.go_back()
+    expect(legacy_row).to_be_in_viewport()
+    expect(page.get_by_role("button", name="下一页")).to_have_count(0)
+    # A large jump can reveal taller rows and grow the scrollbar. Continue towards the tail.
+    def scroll_to_last_row(page, table):
+        last = table.locator('tr[data-index="1999"]')
+        for _ in range(5):
+            page.keyboard.press("End")
+            try:
+                expect(last).to_be_in_viewport(timeout=1200)
+                return
+            except AssertionError:
+                assert page.evaluate("window.scrollY") > 100000, "list jumped back after scrolling"
+        expect(last).to_be_in_viewport()
+
+    scroll_to_last_row(page, table)
+    assert table.locator("tr[data-index]").count() < 100
+    page.get_by_role("button", name="回到顶部").click()
+    expect(table.locator('tr[data-index="0"]')).to_be_in_viewport()
+    context.close()
+    context = browser.new_context(service_workers="block", viewport={"width": 390, "height": 844})
+    context.route("**/*", intercept)
+    page = context.new_page()
+    page.goto(origin + "/list/artist")
+    table = page.get_by_role("table", name="标签列表")
+    expect(table.locator('tr[data-index="0"]')).to_be_in_viewport()
+    page.wait_for_function("document.documentElement.scrollHeight > 180000")
+    scroll_to_last_row(page, table)
+    assert table.locator("tr[data-index]").count() < 100
+    page.get_by_role("searchbox").fill("virtual-0420")
+    expect(table).to_have_attribute("aria-rowcount", "2")
+    expect(page.get_by_text("条目 0420", exact=True)).to_be_in_viewport()
+
     browser.close()
-    print("Passed catalog, editor, mock PUT/POST, mobile preview, history and deep links.")
+    print("Passed catalog, 2000-row virtual scrolling, editor, mock PUT/POST, mobile preview, history and deep links.")

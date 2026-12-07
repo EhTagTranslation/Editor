@@ -529,28 +529,14 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-.pagination {
+.catalog-scroll-tools {
   display: flex;
   align-items: center;
-  margin-left: auto;
-  gap: 4px;
+  margin-inline-start: auto;
+  gap: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
-  label {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-  }
-  select {
-    min-height: 33px;
-    padding: 4px 6px;
-    font-size: 13px;
-  }
-  .page-range {
-    padding-inline: 8px 2px;
-    font-variant-numeric: tabular-nums;
-  }
   .icon-button {
     width: 34px;
     height: 34px;
@@ -562,6 +548,7 @@ textarea {
 
 .tag-table {
   width: 100%;
+  overflow-anchor: none;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -592,11 +579,11 @@ textarea {
   tbody tr:last-child td {
     border-bottom: 0;
   }
-  tbody tr:nth-child(even) {
+  tbody tr[data-striped] {
     background: var(--row-striped);
   }
   tbody tr:focus-within,
-  tbody tr:hover {
+  tbody tr[data-index]:hover {
     background: var(--row-hover);
   }
   .col-namespace {
@@ -648,6 +635,11 @@ textarea {
   }
 }
 
+.tag-table .virtual-spacer td {
+  padding: 0;
+  border: 0;
+  line-height: 0;
+}
 .namespace {
   display: inline-block;
   max-width: 100%;
@@ -1148,10 +1140,6 @@ mark {
   height: 4px;
   fill: #221e35;
 }
-.pagination .icon-button[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: default;
-}
 
 @media (max-width: 850px) {
   :root {
@@ -1233,12 +1221,10 @@ mark {
     font-size: 13px;
   }
   .button,
-  .icon-button,
-  .pagination .icon-button {
+  .icon-button {
     min-height: 42px;
   }
-  .icon-button,
-  .pagination .icon-button {
+  .icon-button {
     min-width: 42px;
   }
   .app-nav .icon-button,
@@ -1292,14 +1278,13 @@ mark {
     padding: 7px 10px 6px;
     gap: 4px 8px;
   }
-  .pagination {
-    grid-column: 1 / -1;
-    margin-left: 0;
-    label {
-      margin-right: auto;
+  .catalog-scroll-tools {
+    margin-inline-start: 0;
+    justify-content: flex-end;
+    span {
+      display: none;
     }
   }
-  .pagination select,
   .mobile-sort select {
     min-height: 36px;
     font-size: 13px;
@@ -1364,6 +1349,13 @@ mark {
       grid-row: 1 / span 2;
       padding: 0;
       justify-self: end;
+    }
+    tbody tr.virtual-spacer,
+    tr.virtual-spacer td {
+      display: block;
+      padding: 0;
+      border: 0;
+      min-height: 0;
     }
     td.empty-cell,
     .no-cell {

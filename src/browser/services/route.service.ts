@@ -47,10 +47,43 @@ export function resolveRoute(input: URL): Route {
     return { page: 'list', namespace: 'all', url: new URL('/list/all', url) };
 }
 
+interface CatalogScroll {
+    y: number;
+    row?: number;
+}
+
+export function rememberCatalogScroll(): void {
+    if (!location.pathname.startsWith('/list/')) return;
+    const state = history.state as { catalogScroll?: CatalogScroll } | null;
+    const y = window.scrollY;
+    const toolbar = document.querySelector('.catalog .result-toolbar');
+    const head = document.querySelector('.catalog .tag-table thead');
+    const stickyHeight = (toolbar?.getBoundingClientRect().height ?? 0) + (head?.getBoundingClientRect().height ?? 0);
+    const anchor =
+        y > (toolbar?.getBoundingClientRect().top ?? 0) + 1
+            ? Array.from(document.querySelectorAll<HTMLTableRowElement>('.catalog tr[data-index]')).find((row) => {
+                  const { top, bottom } = row.getBoundingClientRect();
+                  return bottom > stickyHeight + 2 && top < window.innerHeight;
+              })
+            : undefined;
+    const row = anchor ? Number(anchor.dataset['index']) : undefined;
+    if (state?.catalogScroll?.y !== y || state?.catalogScroll?.row !== row) {
+        history.replaceState({ ...state, catalogScroll: { y, row } }, '');
+    }
+}
+
+export function catalogScrollPosition(): CatalogScroll | undefined {
+    const position = (history.state as { catalogScroll?: CatalogScroll } | null)?.catalogScroll;
+    return position && Number.isFinite(position.y) && position.y >= 0 ? position : undefined;
+}
+
 export function openRoute(url: URL, replace = false): void {
     if (url.href === location.href) return;
     if (replace) history.replaceState(null, '', url);
-    else history.pushState(null, '', url);
+    else {
+        rememberCatalogScroll();
+        history.pushState(null, '', url);
+    }
     window.dispatchEvent(new Event('popstate'));
 }
 
