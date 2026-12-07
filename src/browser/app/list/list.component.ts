@@ -105,11 +105,9 @@ export class ListModel {
 
     editableNs = editableNs;
 
-    setNs(ns?: NamespaceName): void {
+    setNs(ns?: NamespaceName, replace = true): void {
         const list = isNamespaceName(ns) ? ['/list', ns] : ['/list', 'all'];
-        this.router.navigate(list, {
-            pageIndex: 0,
-        });
+        this.router.navigate(list, { pageIndex: 0 }, replace);
     }
 
     navigateParam(params: Params, replaceUrl = true): void {

@@ -12,6 +12,19 @@
   --accent-strong: #442886;
   --accent-soft: #f0eafb;
   --danger: #a52d42;
+  --primary: #5839a8;
+  --primary-hover: #442886;
+  --disabled-bg: #eeedf4;
+  --field-disabled: #f6f5f9;
+  --placeholder: #777189;
+  --row-striped: #fcfbfe;
+  --row-hover: #f7f4fe;
+  --quiet: #928da5;
+  --chip-hover: #e5d9fa;
+  --mark-bg: #ebdffd;
+  --mark-ink: #3b246d;
+  --spinner-track: #d4c6ec;
+  --shadow: #29224420;
   --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
   --radius: 8px;
   --gutter: clamp(18px, 4vw, 66px);
@@ -21,6 +34,43 @@
   line-height: 1.5;
   color: var(--ink);
   background: var(--bg);
+}
+
+@mixin dark-palette {
+  color-scheme: dark;
+  --bg: #161521;
+  --paper: #211f30;
+  --ink: #f0edf8;
+  --body: #d8d3e8;
+  --muted: #b0a9c3;
+  --line: #3a364d;
+  --input-line: #625a77;
+  --subtle: #2d2940;
+  --accent: #c5adff;
+  --accent-strong: #e0cfff;
+  --accent-soft: #362c51;
+  --danger: #ffa4ae;
+  --primary: #6c4bb6;
+  --primary-hover: #5a3b9f;
+  --disabled-bg: #312d44;
+  --field-disabled: #282536;
+  --placeholder: #a29ab4;
+  --row-striped: #262337;
+  --row-hover: #2e2845;
+  --quiet: #aba3be;
+  --chip-hover: #473665;
+  --mark-bg: #503970;
+  --mark-ink: #f5eaff;
+  --spinner-track: #504367;
+  --shadow: #08071180;
+}
+:root[data-theme='dark'] {
+  @include dark-palette;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    @include dark-palette;
+  }
 }
 
 * {
@@ -114,18 +164,18 @@ summary::-webkit-details-marker {
 }
 
 .primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
   color: white;
   &:hover {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
     color: white;
   }
   &:disabled {
-    background: #eeedf4;
-    border-color: #e1dfeb;
-    color: #77718c;
+    background: var(--disabled-bg);
+    border-color: var(--line);
+    color: var(--muted);
   }
 }
 
@@ -160,14 +210,14 @@ textarea {
   &:disabled {
     color: var(--muted);
     border-color: var(--line);
-    background: #f6f5f9;
+    background: var(--field-disabled);
     cursor: default;
   }
   &[aria-invalid='true'] {
     border-color: var(--danger);
   }
   &::placeholder {
-    color: #777189;
+    color: var(--placeholder);
   }
 }
 
@@ -263,6 +313,36 @@ textarea {
 .repository {
   margin-left: auto;
 }
+.theme-picker {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: var(--radius);
+  color: #e3dbf3;
+  svg {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 9px;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+  }
+  select {
+    min-height: 36px;
+    padding: 5px 8px 5px 30px;
+    background: #373050;
+    border-color: #62567b;
+    color: #f1ebff;
+    color-scheme: dark;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  &:focus-within {
+    outline: 2px solid #d3bdff;
+    outline-offset: 2px;
+  }
+}
 .account {
   position: relative;
 }
@@ -285,11 +365,11 @@ textarea {
 .suggestions {
   position: absolute;
   z-index: 5;
-  background: white;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 5px;
-  box-shadow: 0 6px 22px #29224420;
+  box-shadow: 0 6px 22px var(--shadow);
 }
 .account-menu {
   inset: calc(100% + 7px) 0 auto auto;
@@ -322,7 +402,7 @@ textarea {
   border: 1px solid var(--input-line);
   border-radius: var(--radius);
   background: var(--paper);
-  box-shadow: 0 6px 22px #29224420;
+  box-shadow: 0 6px 22px var(--shadow);
   button {
     margin-inline-start: 10px;
     background: var(--accent-soft);
@@ -491,7 +571,7 @@ textarea {
     position: sticky;
     top: 54px;
     z-index: 1;
-    background: #f6f5fa;
+    background: var(--field-disabled);
     color: var(--muted);
     font-size: 12px;
     text-align: left;
@@ -513,11 +593,11 @@ textarea {
     border-bottom: 0;
   }
   tbody tr:nth-child(even) {
-    background: #fcfbfe;
+    background: var(--row-striped);
   }
   tbody tr:focus-within,
   tbody tr:hover {
-    background: #f7f4fe;
+    background: var(--row-hover);
   }
   .col-namespace {
     width: 116px;
@@ -554,14 +634,14 @@ textarea {
     color: var(--accent);
   }
   .readonly-action {
-    color: #928da5;
+    color: var(--quiet);
   }
   .readonly-action:hover {
-    color: #928da5;
+    color: var(--quiet);
     background: transparent;
   }
   .no-cell {
-    color: #8e879f;
+    color: var(--quiet);
     opacity: 0.5;
     -webkit-user-select: none;
     user-select: none;
@@ -581,7 +661,7 @@ textarea {
 }
 
 a.namespace:hover {
-  background: #e5d9fa;
+  background: var(--chip-hover);
 }
 .sort-button {
   display: inline-flex;
@@ -606,8 +686,8 @@ th[aria-sort='descending'] .sort-button,
 }
 
 mark {
-  background: #ebdffd;
-  color: #3b246d;
+  background: var(--mark-bg);
+  color: var(--mark-ink);
   border-radius: 2px;
   padding-inline: 0.04em;
 }
@@ -633,7 +713,7 @@ mark {
 .spinner {
   width: 17px;
   height: 17px;
-  border: 2px solid #d4c6ec;
+  border: 2px solid var(--spinner-track);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
@@ -940,7 +1020,7 @@ mark {
   }
 }
 .namespace-guide {
-  background: var(--soft, #f6f5fa);
+  background: var(--field-disabled);
   color: var(--body);
   h2 {
     display: flex;
@@ -1131,6 +1211,23 @@ mark {
     width: 19px;
     height: 19px;
   }
+  .theme-picker {
+    width: 40px;
+    height: 42px;
+    justify-content: center;
+    svg {
+      inset-inline-start: auto;
+      width: 19px;
+      height: 19px;
+    }
+    select {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+    }
+  }
   .app-nav .button {
     padding-inline: 8px;
     font-size: 13px;
@@ -1285,7 +1382,7 @@ mark {
     margin-bottom: 11px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: #eeecf4;
+    background: var(--disabled-bg);
 
     button {
       display: flex;
@@ -1302,7 +1399,7 @@ mark {
     }
     [aria-pressed='true'] {
       color: var(--accent-strong);
-      background: white;
+      background: var(--paper);
       border-color: var(--line);
     }
     svg {
@@ -1352,6 +1449,11 @@ mark {
   }
 }
 
+@media (max-width: 435px) {
+  .brand-product {
+    display: none;
+  }
+}
 @media (max-width: 365px) {
   .app-nav .account-login svg {
     display: none;

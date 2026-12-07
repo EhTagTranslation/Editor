@@ -146,7 +146,7 @@ function CatalogContents({ model }: { model: ListModel }) {
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            model.setNs(row.namespace);
+            model.setNs(row.namespace, false);
           }}
         >
           {row.namespace}
@@ -162,7 +162,7 @@ function CatalogContents({ model }: { model: ListModel }) {
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
-            model.setNs(isNamespaceName(row.raw) ? row.raw : undefined);
+            model.setNs(isNamespaceName(row.raw) ? row.raw : undefined, false);
           }}
         >
           {label}

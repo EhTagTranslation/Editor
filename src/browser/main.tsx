@@ -4,6 +4,7 @@ import { switchMap, of } from 'rxjs';
 import 'lazysizes';
 import { Catalog, Navigation, InvalidNamespace, useStream } from './app/react/workspace';
 import { Icon } from './app/react/icons';
+import { ThemePicker } from './app/react/theme';
 import { EditorView } from './app/react/editor';
 import { ListModel } from './app/list/list.component';
 import { EditorModel } from './app/editor/editor.component';
@@ -97,6 +98,7 @@ function Shell({ children, isCatalog }: { children: ReactNode; isCatalog: boolea
       <header className="app-nav">
         <div className="nav-inner">
           <Navigation back={() => history.back()} repository={repo.root} isCatalog={isCatalog} />
+          <ThemePicker />
           <Account />
         </div>
       </header>
