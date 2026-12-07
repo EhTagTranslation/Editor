@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useState, type ReactNode, type MouseEvent } from 'react';
 import { switchMap, of } from 'rxjs';
 import 'lazysizes';
+import './styles/index.scss';
 import { Catalog, Navigation, InvalidNamespace, useStream } from './app/react/workspace';
 import { Icon } from './app/react/icons';
 import { ThemePicker } from './app/react/theme';

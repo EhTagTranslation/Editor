@@ -2,7 +2,7 @@
 
 [![build](https://github.com/EhTagTranslation/Editor/workflows/build/badge.svg)](https://github.com/EhTagTranslation/Editor/actions?query=workflow%3Abuild)
 [![Vercel](https://img.shields.io/github/deployments/EhTagTranslation/Editor/Production?label=Vercel&logo=vercel)](https://github.com/EhTagTranslation/Editor/deployments?environment=Production#activity-log)
-[![frontend](https://img.shields.io/website?label=frontend&logo=angular&url=https://ehtt.vercel.app)](https://ehtt.vercel.app/)
+[![frontend](https://img.shields.io/website?label=frontend&logo=react&url=https://ehtt.vercel.app)](https://ehtt.vercel.app/)
 [![backend](https://img.shields.io/website?label=backend&logo=nestjs&url=https://ehtt.fly.dev/database)](https://ehtt.fly.dev/)
 
 [数据库](../../../Database)编辑工具。

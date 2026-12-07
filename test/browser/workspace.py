@@ -1,7 +1,7 @@
-import re
 """Run against the local browser entry point with Python Playwright and Chromium."""
 import json
 import os
+import re
 import shutil
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -17,11 +17,13 @@ db = {
     }, "data": {"example": artist}}],
 }
 writes = []
+blame_requests = []
+blame_responses = []
 history_fixture = {
     "complete": True,
     "commits": [{
         "sha": "68fbe0c" + "a" * 33,
-        "message": "添加示例及详细说明\n\n附加说明",
+        "message": "添加示例及详细说明\n\n附加说明\n\n| Version | Link |\n| --- | --- |\n| r1 | [pixiv](https://www.pixiv.net/) |\n\n<script>alert(1)</script>",
         "author": {"name": "Translator", "email": "123+translator@users.noreply.github.com",
                    "when": "2024-01-14T23:11:40Z"},
         "committer": {"name": "Bot", "email": "123+fixture-bot@users.noreply.github.com",
@@ -66,7 +68,8 @@ def intercept(route):
             writes.append((req.method, url.path, url.query, req.headers, req.post_data_json))
             data = req.post_data_json
         elif url.path.endswith("/blame"):
-            data = history_fixture
+            blame_requests.append(url.path)
+            status, data = blame_responses.pop(0) if blame_responses else (200, history_fixture)
         elif req.method == "HEAD" and url.path.endswith("/new%20example"):
             status = 404
     elif url.hostname == "api.github.com" and url.path.endswith("/latest"):
@@ -183,6 +186,10 @@ with sync_playwright() as playwright:
     note_button = entries.first.locator(".history-meta").get_by_role("button", name="提交备注")
     expect(note_button).to_have_text("")
     note_button.click()
+    assert len(blame_requests) == 1
+    expect(page.locator(".history-note tbody td").first).to_have_text("r1")
+    expect(page.locator(".history-note script")).to_have_count(0)
+    assert "noopener" in page.locator(".history-note").get_by_role("link", name="pixiv").get_attribute("rel")
     expect(page.get_by_text("附加说明", exact=True)).to_be_visible()
     note_button.click()
     expect(page.get_by_text("附加说明", exact=True)).to_have_count(0)
@@ -206,6 +213,23 @@ with sync_playwright() as playwright:
     expect(page.locator("#tag-name")).to_have_value("修改示例")
     page.get_by_role("button", name="提交", exact=True).click()
     expect(page.get_by_text("更改已提交")).to_be_visible()
+    page.goto(origin + "/edit/artist/example")
+    panel = page.locator(".history-panel")
+    before = len(blame_requests)
+    expect(panel.get_by_role("button", name="加载", exact=True)).to_be_visible()
+    assert len(blame_requests) == before
+    blame_responses.extend([(503, {}), (200, {"complete": False, "commits": []})])
+    panel.get_by_role("button", name="加载", exact=True).click()
+    expect(panel.get_by_role("alert")).to_be_visible()
+    panel.get_by_role("button", name="重试", exact=True).click()
+    expect(panel.get_by_text("暂未取得编辑日志。")).to_be_visible()
+    assert len(blame_requests) == before + 2
+    page.reload()
+    blame_responses.append((404, {"message": "missing fixture"}))
+    panel.get_by_role("button", name="加载", exact=True).click()
+    expect(panel.get_by_role("status")).to_have_text("missing fixture")
+    expect(panel.get_by_role("button", name="重试", exact=True)).to_have_count(0)
+
     page.goto(origin + "/edit/artist/*new")
     editor_namespace = page.get_by_role("combobox", name="命名空间", exact=True)
     expect(editor_namespace).to_have_text("艺术家 · artist")

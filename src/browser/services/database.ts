@@ -48,6 +48,6 @@ export class DatabaseInMemory extends DatabaseInMemoryBase {
 
     private static readonly worker =
         typeof Worker !== 'undefined'
-            ? new Worker(new URL('./database.worker', import.meta.url), { type: 'module' })
+            ? new Worker(new URL('./database.worker.ts', import.meta.url), { type: 'module' })
             : undefined;
 }

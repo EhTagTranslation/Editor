@@ -1,8 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "angular",
-  "installCommand": "pnpm install",
+  "framework": "vite",
+  "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build:browser && pnpm test:browser",
   "devCommand": "pnpm start:browser --port $PORT",
-  "outputDirectory": "dist/browser"
+  "outputDirectory": "dist/browser",
+  "rewrites": [
+    { "source": "/list/:path*", "destination": "/index.html" },
+    { "source": "/edit/:path*", "destination": "/index.html" },
+    { "source": "/((?!.*\\.).*)", "destination": "/index.html" }
+  ]
 }

@@ -9,6 +9,3 @@ overrides:
       - '*.ts'
     options:
       tabWidth: 4
-  - files: 'src/browser/**/*.html'
-    options:
-      parser: angular

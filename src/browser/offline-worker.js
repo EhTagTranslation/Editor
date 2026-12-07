@@ -1,16 +1,12 @@
 // The build embeds its manifest so each worker retains its own immutable asset list.
 const manifest = __ASSET_MANIFEST__;
-const cacheName = 'ehtag-editor-' + manifest.timestamp;
-const patterns = manifest.assetGroups.flatMap((group) => group.patterns).map((pattern) => new RegExp(pattern));
-const assets = new Set(manifest.assetGroups.flatMap((group) => group.urls));
+const cacheName = 'ehtag-editor-' + manifest.version;
+const assets = new Set(manifest.assets);
 self.addEventListener('install', (event) => {
     event.waitUntil(
         (async () => {
             const cache = await caches.open(cacheName);
-            const urls = manifest.assetGroups
-                .filter((group) => group.installMode === 'prefetch')
-                .flatMap((group) => group.urls);
-            await cache.addAll(urls.map((url) => new Request(url, { cache: 'reload' })));
+            await cache.addAll(manifest.assets.map((url) => new Request(url, { cache: 'reload' })));
         })(),
     );
 });
@@ -29,7 +25,7 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(request.url);
     if (request.method !== 'GET' || request.headers.has('Authorization')) return;
     if (url.origin !== self.location.origin) {
-        if (patterns.some((pattern) => pattern.test(url.href))) {
+        if (url.origin === 'https://unpkg.com') {
             event.respondWith(
                 (async () => {
                     const cache = await caches.open(cacheName);
@@ -47,7 +43,7 @@ self.addEventListener('fetch', (event) => {
         request.mode === 'navigate' &&
         (/^[\/](?:edit|list)(?:\/|$)/.test(url.pathname) || !url.pathname.split('/').pop().includes('.')) &&
         !assets.has(url.pathname)
-            ? '/index.html'
+            ? manifest.index
             : url.pathname;
     if (!assets.has(path)) return;
     event.respondWith(

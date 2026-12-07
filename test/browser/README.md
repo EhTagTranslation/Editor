@@ -34,22 +34,22 @@
 
 ## 部署与数据
 
-Vercel 使用原 Angular preset，在域名根目录提供页面，安装命令为 pnpm install，开发命令为 pnpm start:browser --port $PORT，构建命令为 pnpm build:browser && pnpm test:browser，输出目录为 dist/browser。GitHub Actions 上传同一目录。Angular CLI 仅作为构建工具，输出根路径 base、favicon、assets、数据库 worker 和 ngsw.json。原 /ngsw-worker.js 地址提供原生 service worker，依据同次构建的清单缓存应用入口与静态资源。Fly.io 继续单独构建 NestJS 后端。
+Vercel 使用 Vite preset，相关命令和输出目录均在仓库根目录的 vercel.json 中。部署产物仍为 dist/browser；深链接回退到 index.html，/assets/callback.html 仍是独立静态文件。/ngsw-worker.js 保留原注册地址，按构建产物生成离线缓存清单。GitHub Actions 仍上传同一目录，Fly.io 仍单独构建 NestJS 后端。
 
 页面继续使用 GitHub release、release 分支及 jsDelivr 数据文件和 IndexedDB 缓存。数据库地址为 https://ehtt.fly.dev/database。编辑器先 HEAD 查询标签，再按存在性 PUT 或 POST。写请求使用原 Bearer 凭证和可用的 If-Match 版本。GitHub 账户、授权弹窗、state 检查、令牌存储和 GitHub 请求头沿用原 OAuth 协议及存储键，HTTP 传输由 Fetch 实现。
 
 ## 本地运行
 
-使用 package.json 指定的 Node 和 pnpm 版本，在仓库根目录执行：
+使用 package.json 指定的 Node 和 pnpm 版本。在仓库根目录运行 pnpm start:browser 可启动 Vite 开发服务器；下面的命令用于测试生产构建：
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build:browser
 pnpm test:browser
-pnpm start:browser --port 3000
+pnpm preview:browser --port 3000
 ```
 
-test:browser 检查生产入口、静态资源、service worker 清单与脚本、生产依赖图（包含 React DOM，排除 Angular 和 Zone.js）。交互回归测试使用独立的 Python Playwright 和 Chromium，另开终端执行：
+test:browser 检查生产入口、静态资源、Vite 产物、数据库 Web Worker 和离线缓存清单。交互回归测试使用独立的 Python Playwright 和 Chromium，另开终端执行：
 
 ```sh
 python -m pip install playwright

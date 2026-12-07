@@ -3,16 +3,12 @@
   "compilerOptions": {
     "outDir": "../../dist/out-tsc",
     "jsx": "react-jsx",
+    "types": ["vite/client"],
     "isolatedModules": false,
     "emitDecoratorMetadata": true,
     "paths": {
       "#*": ["./*"]
     }
-  },
-  "angularCompilerOptions": {
-    "fullTemplateTypeCheck": true,
-    "strictInjectionParameters": true,
-    "strictTemplates": true
   },
   "include": ["./**/*.ts", "./**/*.tsx", "../**/*.browser.ts"],
   "exclude": ["test.ts", "**/*.spec.ts", "**/*.worker.ts"]
