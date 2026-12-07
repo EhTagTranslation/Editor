@@ -256,6 +256,23 @@ export function EditorView({ model }: { model: EditorModel }) {
                 </div>
               )}
             </section>
+            {front && (
+              <section className="form-section namespace-guide" aria-labelledby="namespace-guide-title">
+                <h2 id="namespace-guide-title">
+                  <Icon name="help" /> {front.name} · 命名空间指南
+                </h2>
+                <div className="guide-content">
+                  <p>{front.description}</p>
+                  {front.rules?.map((rule, i) => (
+                    <div
+                      className="md-container"
+                      key={i}
+                      dangerouslySetInnerHTML={{ __html: model.html(markdown.transform(rule)) }}
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
             <section className="form-section" aria-labelledby="translation-title">
               <div className="section-heading">
                 <h2 id="translation-title">翻译内容</h2>
@@ -344,23 +361,6 @@ export function EditorView({ model }: { model: EditorModel }) {
               </div>
             )}
           </section>
-          {front && (
-            <details className="namespace-guide">
-              <summary>
-                <Icon name="help" /> <span>{front.name} · 命名空间指南</span> <Icon name="down" />
-              </summary>
-              <div className="guide-content">
-                <p>{front.description}</p>
-                {front.rules?.map((rule, i) => (
-                  <div
-                    className="md-container"
-                    key={i}
-                    dangerouslySetInnerHTML={{ __html: model.html(markdown.transform(rule)) }}
-                  />
-                ))}
-              </div>
-            </details>
-          )}
           {!create && ns && raw && <History key={ns + raw} model={model} namespace={ns} raw={raw} />}
         </aside>
       </div>

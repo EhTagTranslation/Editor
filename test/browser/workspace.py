@@ -16,6 +16,17 @@ db = {
     }, "data": {"example": artist}}],
 }
 writes = []
+history_fixture = {
+    "complete": True,
+    "commits": [{
+        "sha": "68fbe0c" + "a" * 33,
+        "message": "添加示例及详细说明\n\n附加说明",
+        "author": {"name": "Translator", "email": "123+translator@users.noreply.github.com",
+                   "when": "2024-01-14T23:11:40Z"},
+        "committer": {"name": "Bot", "email": "123+fixture-bot@users.noreply.github.com",
+                      "when": "2024-01-14T23:11:41Z"},
+    }],
+}
 
 
 def intercept(route):
@@ -39,7 +50,7 @@ def intercept(route):
             writes.append((req.method, url.path, url.query, req.headers, req.post_data_json))
             data = req.post_data_json
         elif url.path.endswith("/blame"):
-            data = {"complete": True, "commits": []}
+            data = history_fixture
         elif req.method == "HEAD" and url.path.endswith("/new%20example"):
             status = 404
     elif url.hostname == "api.github.com" and url.path.endswith("/latest"):
@@ -67,6 +78,18 @@ with sync_playwright() as playwright:
     page.goto(origin + "/")
     expect(page).to_have_url(origin + "/list/all")
     expect(page.get_by_text("示例", exact=True)).to_be_visible()
+    empty = page.locator(".no-cell").first
+    expect(empty).to_have_css("opacity", "0.5")
+    expect(empty).to_have_css("user-select", "none")
+    row_action = page.get_by_role("link", name="编辑", exact=True)
+    expect(row_action).not_to_have_attribute("title", "编辑")
+    row_action.hover()
+    expect(page.get_by_role("tooltip")).to_have_text("编辑", timeout=2000)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+    row_action.focus()
+    expect(page.get_by_role("tooltip")).to_have_text("编辑")
+    page.keyboard.press("Escape")
     page.get_by_role("searchbox").press_sequentially("example", delay=15)
     expect(page.get_by_role("searchbox")).to_have_value("example")
     page.get_by_label("图片显示").select_option("no-r18")
@@ -83,7 +106,15 @@ with sync_playwright() as playwright:
     expect(page.locator("#tag-name")).to_have_value("示例")
     expect(page.get_by_role("button", name="提交", exact=True)).to_be_disabled()
     page.get_by_role("button", name="加载").click()
-    expect(page.get_by_text("暂无编辑日志。")).to_be_visible()
+    guide = page.locator(".namespace-guide")
+    expect(guide).to_contain_text("测试")
+    assert guide.evaluate("(guide) => guide.nextElementSibling?.getAttribute('aria-labelledby')") == "translation-title"
+    expect(guide.locator("summary")).to_have_count(0)
+    expect(page.locator(".history-title")).to_contain_text("添加示例及详细说明")
+    expect(page.locator(".history-title .history-revision")).to_contain_text("68fbe0c")
+    expect(page.locator(".history-meta")).to_contain_text("fixture-bot")
+    page.get_by_text("提交备注", exact=True).click()
+    expect(page.get_by_text("附加说明", exact=True)).to_be_visible()
     page.go_back()
     expect(page.get_by_role("searchbox")).to_have_value("example")
     page.go_forward()

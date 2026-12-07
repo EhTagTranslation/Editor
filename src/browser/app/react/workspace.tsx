@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useState, type ReactElement, type ReactNode, type SyntheticEvent } from 'react';
+import * as Tooltip from '@radix-ui/react-tooltip';
 import type { Observable } from 'rxjs';
 import { isNamespaceName } from '#shared/namespace';
 import { NamespaceName } from '#shared/interfaces/ehtag';
@@ -96,7 +97,29 @@ export function imageFallback(event: SyntheticEvent<HTMLElement>) {
   image.replaceWith(fallback);
 }
 
+function ActionTooltip({ label, children }: { label: string; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="catalog-tooltip" sideOffset={6} collisionPadding={8}>
+          {label}
+          <Tooltip.Arrow className="catalog-tooltip-arrow" />
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 export function Catalog({ model }: { model: ListModel }) {
+  return (
+    <Tooltip.Provider delayDuration={100} skipDelayDuration={300}>
+      <CatalogContents model={model} />
+    </Tooltip.Provider>
+  );
+}
+
+function CatalogContents({ model }: { model: ListModel }) {
   const ns = useStream(model.namespace, null);
   const search = useStream(model.search, '');
   const images = useStream(model.showImg, 'none');
@@ -152,7 +175,7 @@ export function Catalog({ model }: { model: ListModel }) {
     return rendered[key] ? (
       <div className={'md-container eh-' + key} dangerouslySetInnerHTML={html(rendered[key], true)} />
     ) : (
-      <span className="no-cell" aria-label="无">
+      <span className="no-cell" aria-hidden="true">
         —
       </span>
     );
@@ -192,15 +215,11 @@ export function Catalog({ model }: { model: ListModel }) {
                 >
                   {model.regexMode(search) ? '.*' : 'Ab'}
                 </span>
-                <button
-                  className="icon-button"
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label="清除搜索"
-                  title="清除搜索"
-                >
-                  <Icon name="close" />
-                </button>
+                <ActionTooltip label="清除搜索">
+                  <button className="icon-button" type="button" onClick={clearSearch} aria-label="清除搜索">
+                    <Icon name="close" />
+                  </button>
+                </ActionTooltip>
               </>
             )}
           </div>
@@ -279,26 +298,32 @@ export function Catalog({ model }: { model: ListModel }) {
             <span className="page-range">
               {rows.length ? page * size + 1 : 0}–{rows.length ? page * size + rows.length : 0}
             </span>
-            <button
-              className="icon-button"
-              type="button"
-              aria-label="上一页"
-              title="上一页"
-              disabled={!page}
-              onClick={() => change({ pageIndex: page - 1 })}
-            >
-              <Icon name="previous" />
-            </button>
-            <button
-              className="icon-button"
-              type="button"
-              aria-label="下一页"
-              title="下一页"
-              disabled={(page + 1) * size >= resultCount}
-              onClick={() => change({ pageIndex: page + 1 })}
-            >
-              <Icon name="next" />
-            </button>
+            <ActionTooltip label="上一页">
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="上一页"
+                aria-disabled={!page}
+                onClick={() => {
+                  if (page) change({ pageIndex: page - 1 });
+                }}
+              >
+                <Icon name="previous" />
+              </button>
+            </ActionTooltip>
+            <ActionTooltip label="下一页">
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="下一页"
+                aria-disabled={(page + 1) * size >= resultCount}
+                onClick={() => {
+                  if ((page + 1) * size < resultCount) change({ pageIndex: page + 1 });
+                }}
+              >
+                <Icon name="next" />
+              </button>
+            </ActionTooltip>
           </div>
         </div>
         <div className="results" onCopy={(e) => model.copying(e.nativeEvent)} onErrorCapture={imageFallback}>
@@ -372,24 +397,22 @@ export function Catalog({ model }: { model: ListModel }) {
                     ))}
                     <td role="cell" className="col-action">
                       {model.editableNs.includes(row.namespace) ? (
-                        <a
-                          className="icon-button row-action"
-                          data-workspace-link
-                          href={editPath(row.namespace, row.raw)}
-                          title="编辑"
-                          aria-label="编辑"
-                        >
-                          <Icon name="pencil" />
-                        </a>
+                        <ActionTooltip label="编辑">
+                          <a
+                            className="icon-button row-action"
+                            data-workspace-link
+                            href={editPath(row.namespace, row.raw)}
+                            aria-label="编辑"
+                          >
+                            <Icon name="pencil" />
+                          </a>
+                        </ActionTooltip>
                       ) : (
-                        <span
-                          className="icon-button readonly-action"
-                          title="请提交 ISSUE 讨论或通过 PR 修改"
-                          role="img"
-                          aria-label="只读"
-                        >
-                          <Icon name="lock" />
-                        </span>
+                        <ActionTooltip label="请提交 ISSUE 讨论或通过 PR 修改">
+                          <span className="icon-button readonly-action" tabIndex={0} role="img" aria-label="只读">
+                            <Icon name="lock" />
+                          </span>
+                        </ActionTooltip>
                       )}
                     </td>
                   </tr>
