@@ -1,5 +1,4 @@
 import type { RepoData } from '#shared/interfaces/ehtag';
-import { Injectable } from '@angular/core';
 import * as idb from 'idb-keyval';
 
 interface CacheMap {
@@ -10,9 +9,6 @@ interface CacheMap {
     REPO_DATA_TEXT: RepoData<'text'>;
 }
 
-@Injectable({
-    providedIn: 'root',
-})
 export class CacheService {
     async get<T extends keyof CacheMap>(key: T): Promise<CacheMap[T] | undefined>;
     async get(key: string): Promise<unknown>;

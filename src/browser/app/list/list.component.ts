@@ -1,6 +1,6 @@
-import { Component, type OnInit } from '@angular/core';
-import type { SortDirection } from '@angular/material/sort';
-import type { Params } from '@angular/router';
+type SortDirection = '' | 'asc' | 'desc';
+import type { Params } from '#browser/services/route.service';
+import { MarkPipe } from '../shared/pipe/mark.pipe';
 import { Observable, Subject, combineLatest, BehaviorSubject, from } from 'rxjs';
 import { map, tap, shareReplay, debounceTime, filter, mergeMap } from 'rxjs/operators';
 import type { NamespaceName, Tag, RepoData } from '#shared/interfaces/ehtag';
@@ -57,19 +57,35 @@ type SortableKeys = keyof typeof sortKeyMap;
 
 type ShowImgType = 'all' | 'no-r18' | 'no-r18g' | 'none';
 
-@Component({
-    selector: 'app-list',
-    templateUrl: './list.component.html',
-    styleUrls: ['./list.component.scss'],
-    standalone: false,
-})
-export class ListComponent implements OnInit {
+export class ListModel {
     constructor(
+        private readonly mark: MarkPipe,
         private readonly githubRelease: GithubReleaseService,
         private readonly router: RouteService,
         private readonly debug: DebugService,
         private readonly title: TitleService,
     ) {}
+
+    markHtml(value: string, search: string, rendered: boolean): string {
+        if (!rendered) {
+            const span = document.createElement('span');
+            span.textContent = value;
+            value = span.innerHTML;
+        }
+        return this.mark.transform(value, search, true);
+    }
+
+    regexMode(search: string): boolean {
+        return !!regexFromSearch(search, 'i').isRegex;
+    }
+
+    get loadFailed(): Observable<boolean> {
+        return this.githubRelease.loadFailed;
+    }
+
+    retryLoad(): void {
+        this.githubRelease.refresh();
+    }
 
     showImg!: Observable<ShowImgType>;
     search!: Observable<string>;
@@ -89,18 +105,16 @@ export class ListComponent implements OnInit {
 
     editableNs = editableNs;
 
-    setNs(ns?: NamespaceName): void {
+    setNs(ns?: NamespaceName, replace = true): void {
         const list = isNamespaceName(ns) ? ['/list', ns] : ['/list', 'all'];
-        this.router.navigate(list, {
-            pageIndex: 0,
-        });
+        this.router.navigate(list, { pageIndex: 0 }, replace);
     }
 
     navigateParam(params: Params, replaceUrl = true): void {
         this.router.navigateParam(params, replaceUrl);
     }
 
-    ngOnInit(): void {
+    init(): void {
         this.githubRelease.refresh();
         this.namespace = this.router.initParam('namespace', (ns) => (isNamespaceName(ns) ? ns : null));
         this.search = this.router.initQueryParam(
@@ -129,13 +143,13 @@ export class ListComponent implements OnInit {
             tap(() => this.loading.next(true)),
             mergeMap((tags) => from(tags.render('full'))),
             map((data) => this.getData(data)),
-            shareReplay(1),
+            shareReplay({ bufferSize: 1, refCount: true }),
         );
 
         this.filteredTags = combineLatest([this.tags, this.namespace, this.search.pipe(debounceTime(50))]).pipe(
             tap(() => this.loading.next(true)),
             map((data) => this.getFilteredData(...data)),
-            shareReplay(1),
+            shareReplay({ bufferSize: 1, refCount: true }),
         );
 
         this.orderedTags = combineLatest([
@@ -144,7 +158,8 @@ export class ListComponent implements OnInit {
         ]).pipe(
             tap(() => this.loading.next(true)),
             map((data) => this.getSortedData(data[0], ...data[1])),
-            shareReplay(1),
+            tap(() => this.loading.next(false)),
+            shareReplay({ bufferSize: 1, refCount: true }),
         );
 
         this.pagedTags = combineLatest([
@@ -153,7 +168,7 @@ export class ListComponent implements OnInit {
         ]).pipe(
             tap(() => this.loading.next(true)),
             map((data) => this.getPagedData(data[0], ...data[1])),
-            shareReplay(1),
+            shareReplay({ bufferSize: 1, refCount: true }),
             tap(() => this.loading.next(false)),
         );
     }
@@ -181,6 +196,7 @@ export class ListComponent implements OnInit {
         );
         this.router.navigateParam({
             search: ev.target.value,
+            pageIndex: 0,
         });
     }
 

@@ -5,12 +5,22 @@
     <meta name="referrer" content="strict-origin" />
     <title>EhTag Editor</title>
     <base href="/" />
+    <script>
+      // Apply the saved override before the first paint. CSS handles the system preference.
+      try {
+        const theme = localStorage.getItem('ehtag-editor-theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {
+        // Theme still follows the system when storage is unavailable.
+      }
+    </script>
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   </head>
   <body>
-    <app-root></app-root>
+    <div id="root"></div>
+    <script type="module" src="/main.tsx"></script>
   </body>
 </html>

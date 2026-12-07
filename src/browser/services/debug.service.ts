@@ -1,14 +1,13 @@
-import { Injectable, isDevMode } from '@angular/core';
+import { environment } from '../environments/environment';
 
-@Injectable({ providedIn: 'root' })
 export class DebugService {
     log(...args: unknown[]): void {
-        if (isDevMode()) {
+        if (!environment.production) {
             console.log(...args);
         }
     }
     error(...args: unknown[]): void {
-        if (isDevMode()) {
+        if (!environment.production) {
             console.error(...args);
         }
     }

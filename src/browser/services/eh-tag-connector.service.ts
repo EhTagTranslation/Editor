@@ -1,5 +1,5 @@
-import { Injectable, isDevMode } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from './http';
+import { environment } from '../environments/environment';
 import { Observable, of, throwError, type OperatorFunction } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import type { ETKey } from '../interfaces/ehtranslation';
@@ -17,9 +17,6 @@ function mapStatusCodeTo<R, T>(status: number, v: T): OperatorFunction<R, R | T>
     return catchError<R, Observable<T>>((ex: HttpErrorResponse) => (ex.status === status ? of(v) : throwError(ex)));
 }
 
-@Injectable({
-    providedIn: 'root',
-})
 export class EhTagConnectorService {
     // https://ehtagconnector.azurewebsites.net/api/database
     constructor(
@@ -28,7 +25,7 @@ export class EhTagConnectorService {
         private readonly release: GithubReleaseService,
         private readonly localStorage: LocalStorageService,
     ) {
-        if (isDevMode()) {
+        if (!environment.production) {
             Object.defineProperty(globalThis, 'setHash', {
                 value: (hash: string) => (this.hash = hash),
             });

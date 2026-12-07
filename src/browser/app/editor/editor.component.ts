@@ -1,17 +1,24 @@
+import type { HttpErrorResponse } from '#browser/services/http';
+import { notifications } from '#browser/services/notifications';
+import { MarkPipe } from '../shared/pipe/mark.pipe';
 import { Observable, BehaviorSubject, combineLatest, merge, lastValueFrom, of } from 'rxjs';
-import { map, tap, mergeMap, filter, shareReplay, debounceTime, distinctUntilChanged } from 'rxjs/operators';
-import { Component, type OnInit } from '@angular/core';
-import { trigger, state, style, transition, animate } from '@angular/animations';
-import type { HttpErrorResponse } from '@angular/common/http';
-import { MatLegacySnackBar as MatSnackBar } from '@angular/material/legacy-snack-bar';
-import { FormControl, Validators, FormGroup, AbstractControl, type ValidationErrors } from '@angular/forms';
+import {
+    map,
+    tap,
+    mergeMap,
+    filter,
+    shareReplay,
+    takeUntil,
+    take,
+    debounceTime,
+    distinctUntilChanged,
+} from 'rxjs/operators';
 import { RawTag, isRawTag } from '#shared/raw-tag';
 import { isNamespaceName } from '#shared/namespace';
 import { Context } from '#shared/markdown';
 import { suggestTag, type Tag as TagSuggest } from '#shared/ehentai';
 import { namespaceMapToSearch, parseTag, tagAbbrFull } from '#shared/tag';
 import { type Tag, NamespaceName, type FrontMatters } from '#shared/interfaces/ehtag';
-import { snackBarConfig } from '#browser/environments/environment';
 import { editableNs, type ETKey } from '#browser/interfaces/ehtranslation';
 import { TitleService } from '#browser/services/title.service';
 import { GithubReleaseService } from '#browser/services/github-release.service';
@@ -21,7 +28,7 @@ import { RouteService } from '#browser/services/route.service';
 import { DebugService } from '#browser/services/debug.service';
 import { DbRepoService } from '#browser/services/db-repo.service';
 
-class TagSuggestOption {
+export class TagSuggestOption {
     constructor(
         readonly suggest: TagSuggest,
         private readonly services: {
@@ -47,72 +54,60 @@ class TagSuggestOption {
         return this.master.raw;
     }
     navigate(): void {
-        this.translation().subscribe((v) => {
-            if (v) {
-                this.services.router.navigate(['./edit', this.master.namespace, this.master.raw], {}, false);
-            } else {
-                this.services.router.navigateParam({
-                    namespace: this.master.namespace,
-                    raw: this.master.raw,
-                });
-            }
-        });
+        this.translation()
+            .pipe(take(1))
+            .subscribe((v) => {
+                if (v) {
+                    this.services.router.navigate(['./edit', this.master.namespace, this.master.raw], {}, false);
+                } else {
+                    this.services.router.navigateParam({
+                        namespace: this.master.namespace,
+                        raw: this.master.raw,
+                    });
+                }
+            });
     }
 }
 
 type Fields = keyof Tag<'raw'> | keyof ETKey;
 interface Item extends Tag<'raw'>, ETKey {}
 
-function legalRaw(control: AbstractControl): ValidationErrors | null {
-    const value = String(control.value || '');
-    return RawTag(value) ? null : { raw: 'only a-zA-Z0-9. -' };
-}
-
-function isEditableNs(control: AbstractControl): ValidationErrors | null {
-    const value = String(control.value || '') as NamespaceName;
-    return editableNs.includes(value) ? null : { editableNs: 'please use PR' };
-}
-
-@Component({
-    selector: 'app-editor',
-    templateUrl: './editor.component.html',
-    styleUrls: ['./editor.component.scss'],
-    animations: [
-        trigger('slide', [
-            state('left', style({ transform: 'translateX(0)' })),
-            state('right', style({ transform: 'translateX(-50%)' })),
-            // ...
-            transition('* => *', [animate('0.3s ease-in-out')]),
-        ]),
-    ],
-    standalone: false,
-})
-export class EditorComponent implements OnInit {
+export class EditorModel {
     constructor(
-        private readonly ehTagConnector: EhTagConnectorService,
+        private readonly mark: MarkPipe,
+        readonly ehTagConnector: EhTagConnectorService,
         readonly github: GithubOauthService,
         readonly debug: DebugService,
         readonly release: GithubReleaseService,
         readonly router: RouteService,
         private readonly title: TitleService,
-        private readonly snackBar: MatSnackBar,
         readonly dbRepo: DbRepoService,
     ) {}
 
-    tagForm = new FormGroup({
-        raw: new FormControl('', [
-            // eslint-disable-next-line @typescript-eslint/unbound-method
-            Validators.required,
-            Validators.minLength(2),
-            Validators.pattern(/^\S.*\S$/),
-            legalRaw,
-        ]),
-        namespace: new FormControl('', [isEditableNs]),
-        // eslint-disable-next-line @typescript-eslint/unbound-method
-        name: new FormControl('', [Validators.required, Validators.pattern(/(\S\s*){1,}/)]),
-        intro: new FormControl('', []),
-        links: new FormControl('', []),
-    });
+    readonly dirty = new BehaviorSubject(false);
+    change(field: Fields, value: string): void {
+        this.dirty.next(true);
+        this.router.navigateParam({ [field]: value });
+    }
+    invalid(field: Fields): boolean {
+        const value = this.value(field);
+        switch (field) {
+            case 'raw':
+                return (
+                    !isRawTag(this.router.current.value.raw?.trim()) &&
+                    (value.length < 2 || value !== value.trim() || !RawTag(value))
+                );
+            case 'name':
+                return !value.trim();
+            case 'namespace':
+                return !editableNs.includes(this.value('namespace'));
+            default:
+                return false;
+        }
+    }
+    html(value: string): string {
+        return this.mark.transform(value, '', true);
+    }
 
     readonly nsOptions = NamespaceName;
 
@@ -171,7 +166,7 @@ export class EditorComponent implements OnInit {
                     })),
                 );
         }),
-        shareReplay(1),
+        shareReplay({ bufferSize: 1, refCount: true }),
     );
 
     submitting = new BehaviorSubject<boolean>(false);
@@ -182,9 +177,7 @@ export class EditorComponent implements OnInit {
     }>;
     tagSuggestTerm = new BehaviorSubject<string>('');
 
-    narrowPreviewing = false;
-
-    ngOnInit(): void {
+    init(): void {
         this.release.refresh();
         const oNs = this.router.initParam('namespace', (v) => (isNamespaceName(v) ? v : 'artist'));
         const oRaw = this.router.initParam('raw', (v) => {
@@ -212,18 +205,7 @@ export class EditorComponent implements OnInit {
             intro: oTag.pipe(map((t) => t?.intro ?? '')),
             links: oTag.pipe(map((t) => t?.links ?? '')),
         };
-        this.create = this.original.raw.pipe(
-            map((v) => !isRawTag(v)),
-            tap((v) => {
-                if (v) {
-                    this.getControl('namespace').enable();
-                    this.getControl('raw').enable();
-                } else {
-                    this.getControl('namespace').disable();
-                    this.getControl('raw').disable();
-                }
-            }),
-        );
+        this.create = this.original.raw.pipe(map((v) => !isRawTag(v)));
         this.inputs = {
             namespace: this.router.initQueryParam('namespace', (v) => (isNamespaceName(v) ? v : null)),
             raw: this.router.initQueryParam('raw', (v) => v),
@@ -231,16 +213,6 @@ export class EditorComponent implements OnInit {
             intro: this.router.initQueryParam('intro', (v) => v),
             links: this.router.initQueryParam('links', (v) => v),
         };
-        for (const key in this.tagForm.controls) {
-            const element = this.tagForm.controls[key as keyof typeof this.tagForm.controls];
-            element.valueChanges.subscribe((value) => {
-                if (element.dirty) {
-                    this.router.navigateParam({
-                        [key]: value as unknown,
-                    });
-                }
-            });
-        }
         const tagSuggestSource = combineLatest([
             this.forms.raw.pipe(
                 map((raw) => {
@@ -334,8 +306,8 @@ export class EditorComponent implements OnInit {
                 map((v) => mapCurrentCantEdit(...v)),
                 tap((v) => this.forms.namespace.next(v)),
             )
+            .pipe(takeUntil(this.router.closed))
             .subscribe((v) => {
-                this.getControl('namespace').setValue(v);
                 this.isEditableNs.next(editableNs.includes(v!));
             });
         combineLatest([this.create, this.original.raw, this.inputs.raw])
@@ -343,65 +315,42 @@ export class EditorComponent implements OnInit {
                 map((v) => mapCurrentCantEdit(...v)),
                 tap((v) => this.forms.raw.next(v)),
             )
-            .subscribe((v) => this.getControl('raw').setValue(v));
+            .pipe(takeUntil(this.router.closed))
+            .subscribe();
 
         combineLatest([this.create, this.original.name, this.inputs.name])
             .pipe(
                 map((v) => mapCurrentCanEdit(...v)),
                 tap((v) => this.forms.name.next(v)),
             )
-            .subscribe((v) => this.getControl('name').setValue(v));
+            .pipe(takeUntil(this.router.closed))
+            .subscribe();
         combineLatest([this.create, this.original.intro, this.inputs.intro])
             .pipe(
                 map((v) => mapCurrentCanEdit(...v)),
                 tap((v) => this.forms.intro.next(v)),
             )
-            .subscribe((v) => this.getControl('intro').setValue(v));
+            .pipe(takeUntil(this.router.closed))
+            .subscribe();
         combineLatest([this.create, this.original.links, this.inputs.links])
             .pipe(
                 map((v) => mapCurrentCanEdit(...v)),
                 tap((v) => this.forms.links.next(v)),
             )
-            .subscribe((v) => this.getControl('links').setValue(v));
+            .pipe(takeUntil(this.router.closed))
+            .subscribe();
 
-        combineLatest([this.original.namespace, this.original.raw]).subscribe((v) => {
-            if (v[1]) {
-                this.title.title = `${tagAbbrFull(v[1] as RawTag, v[0])} - 修改标签`;
-            } else {
-                this.title.title = '新建标签';
-            }
-        });
+        combineLatest([this.original.namespace, this.original.raw])
+            .pipe(takeUntil(this.router.closed))
+            .subscribe((v) => {
+                if (v[1]) {
+                    this.title.title = `${tagAbbrFull(v[1] as RawTag, v[0])} - 修改标签`;
+                } else {
+                    this.title.title = '新建标签';
+                }
+            });
     }
 
-    getControl(field: Fields | null): AbstractControl {
-        const form = field ? this.tagForm.get(field) : this.tagForm;
-        if (!form) {
-            throw new Error(`Wrong field name, '${field ?? ''}' is not in the form.`);
-        }
-        return form;
-    }
-
-    getNamespace(namespace: NamespaceName | 'temp'): Observable<FrontMatters | undefined> {
-        if (!namespace || namespace === 'temp') return of(undefined);
-        return this.release.tags.pipe(map((tags) => tags.data[namespace].frontMatters));
-    }
-
-    hasError(field: Fields | null, includeErrors: string | string[], excludedErrors?: string | string[]): boolean {
-        const form = this.getControl(field);
-        const ie = Array.isArray(includeErrors) ? includeErrors : [includeErrors];
-        const ee = excludedErrors ? (Array.isArray(excludedErrors) ? excludedErrors : [excludedErrors]) : [];
-        for (const e of ee) {
-            if (form.hasError(e)) {
-                return false;
-            }
-        }
-        for (const e of ie) {
-            if (form.hasError(e)) {
-                return true;
-            }
-        }
-        return false;
-    }
     value<F extends Fields>(field: F): Item[F] {
         const v = this.forms[field];
         if (v) {
@@ -411,11 +360,6 @@ export class EditorComponent implements OnInit {
             return 'other';
         }
         return '' as Item[F];
-    }
-
-    enabled(field: Fields): boolean {
-        const form = this.getControl(field);
-        return form.enabled;
     }
 
     searchExternal(url: string): void {
@@ -439,26 +383,18 @@ export class EditorComponent implements OnInit {
             },
             true,
         );
-        this.tagForm.markAsPristine();
+        this.dirty.next(false);
     }
-    preSubmit(): boolean {
-        if (this.submitting.getValue()) {
-            return false;
-        }
-        if (this.tagForm.invalid) {
-            for (const key in this.tagForm.controls) {
-                const element = this.tagForm.controls[key as keyof typeof this.tagForm.controls];
-                element.markAsTouched();
-            }
-            return false;
-        }
-        return true;
-    }
-
     async submit(): Promise<void> {
-        if (!this.preSubmit()) {
+        if (
+            this.submitting.value ||
+            !this.github.token ||
+            !this.dirty.value ||
+            this.invalid('namespace') ||
+            this.invalid('name') ||
+            this.invalid('raw')
+        )
             return;
-        }
         this.submitting.next(true);
         try {
             const payload: Tag<'raw'> = {
@@ -474,18 +410,13 @@ export class EditorComponent implements OnInit {
             const result = (await lastValueFrom(this.ehTagConnector.hasTag(key)))
                 ? await lastValueFrom(this.ehTagConnector.modifyTag(key, payload))
                 : await lastValueFrom(this.ehTagConnector.addTag(key, payload));
-            this.router.navigate(['/edit', key.namespace, key.raw], result ?? payload, true);
-            this.snackBar.open(result ? '更改已提交' : '提交内容与数据库一致', '关闭', snackBarConfig);
-            this.tagForm.markAsPristine();
+            this.router.navigate(['/edit', key.namespace, key.raw], { ...(result ?? payload) }, true);
+            notifications.show(result ? '更改已提交' : '提交内容与数据库一致');
+            this.dirty.next(false);
         } catch (ex) {
             const httpError = ex as HttpErrorResponse;
             const message = (httpError.error as { message: string })?.message ?? httpError.message ?? String(ex);
-            this.snackBar
-                .open(`提交过程中出现错误：${message}`, '重试', snackBarConfig)
-                .onAction()
-                .subscribe(() => {
-                    void this.submit();
-                });
+            notifications.show(`提交过程中出现错误：${message}`, () => void this.submit());
         } finally {
             this.submitting.next(false);
         }

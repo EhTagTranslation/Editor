@@ -1,149 +1,94 @@
-/* You can add global styles to this file, and also import other style files */
-@use 'sass:map';
-@use '@angular/material' as mat;
-@use 'theme';
-
-/* 
-// Include the common styles for Angular Material. We include this here so that you only
-// have to load a single css file for Angular Material in your app.
-// Be sure that you only ever include this mixin once! 
-*/
-// TODO(v15): As of v15 mat.legacy-core no longer includes default typography styles.
-//  The following line adds:
-//    1. Default typography styles for all components
-//    2. Styles for typography hierarchy classes (e.g. .mat-headline-1)
-//  If you specify typography styles for the components you use elsewhere, you should delete this line.
-//  If you don't need the default component typographies but still want the hierarchy styles,
-//  you can delete this line and instead use:
-//    `@include mat.legacy-typography-hierarchy($app-typography);`
-@include mat.all-legacy-component-typographies(theme.$app-typography);
-@include mat.legacy-core();
-
-/* 
-// Include theme styles for core and each component used in your app.
-// Alternatively, you can import and @include the theme mixins for each component
-// that you are using.
-*/
-@include mat.all-legacy-component-themes(theme.$app-theme);
-
-@import 'material-design-icons/iconfont/material-icons.css';
-@import 'iconfont.css';
-
-html {
-  font-family: #{theme.$app-font-family};
-  min-width: 320px;
-  overflow: hidden;
-}
-
-body {
-  margin: 0;
-}
-
-a {
-  color: mat.get-color-from-palette(map.get(theme.$app-theme, primary));
-  text-decoration: none;
-
-  &[href^='http://'],
-  &[href^='https://'] {
-    text-decoration: underline;
-  }
-
-  &:hover {
-    color: mat.get-color-from-palette(map.get(theme.$app-theme, accent));
-  }
-}
-
-code {
-  background: rgba(128, 128, 64, 0.1);
-  border-radius: 4px;
-  font-family:
-    Consolas,
-    Courier New,
-    Courier,
-    monospace;
-  font-size: calc(100% - 2px);
-  padding: 2px 4px;
-}
-
-.page-box {
-  @extend .mat-elevation-z8;
-
-  margin: 32px 24px 12px;
-  display: flex;
-  flex: auto;
-  flex-direction: column;
-
-  @media (max-width: 720px) {
-    margin: 0 4px 4px;
-  }
-}
+@use 'workspace';
 
 .md-container {
-  img[ehimg] {
-    border: transparent solid;
-    max-width: 300px;
-    max-height: 200px;
-
-    &[nsfw] {
-      border: yellow solid;
-    }
-
-    &[nsfw='R18G'] {
-      border: red solid;
-    }
-  }
+  overflow-wrap: anywhere;
 
   p {
-    line-height: 1.25em;
-    margin: 0.5em 0;
+    margin: 0 0 0.65em;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+  a {
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  code {
+    font-family: var(--mono);
+    background: var(--subtle);
+  }
+
+  img[ehimg] {
+    display: block;
+    height: auto;
+    max-width: min(100%, 300px);
+    max-height: 200px;
+    object-fit: contain;
+    margin-block: 6px;
+    border-radius: 3px;
+
+    &[nsfw] {
+      outline: 1px solid #a5631a;
+    }
+    &[nsfw='R18G'] {
+      outline-color: #b23c42;
+    }
   }
 
   abbr {
-    margin: 0 2px;
-
-    &::after {
-      font-size: 70%;
-    }
-
+    margin-inline: 2px;
     &:not([title]) {
-      text-decoration: red wavy underline;
-
-      &::after {
-        content: ' (无效的标签引用) ';
-      }
+      text-decoration: #b23c42 wavy underline;
     }
-
-    &[title] {
-      text-decoration: dotted underline;
-
-      &::after {
-        content: ' (' attr(title) ') ';
-      }
+    &:not([title])::after {
+      content: ' (无效的标签引用) ';
+      font-size: 80%;
+    }
+    &[title]::after {
+      content: ' (' attr(title) ') ';
+      font-size: 80%;
     }
   }
 }
 
-td .md-container p {
-  margin: 6px 0;
+.eh-name img[ehimg] {
+  display: inline-block;
+  max-width: 2em;
+  max-height: 1.25em;
+  margin: 0 0.15em;
+  vertical-align: text-bottom;
+}
 
-  &:first-child {
-    margin-top: 0;
-  }
+.image-fallback {
+  display: inline-block;
+  padding: 2px 6px;
+  background: var(--subtle);
+  color: var(--muted);
+  border-radius: 4px;
+  font-size: 12px;
+}
 
-  &:last-child {
-    margin-bottom: 0;
+.show-img-none {
+  img[ehimg],
+  img[ehimg] + br,
+  .image-fallback,
+  .image-fallback + br {
+    display: none;
   }
+}
+
+.show-img-no-r18 img[ehimg][nsfw],
+.show-img-no-r18g img[ehimg][nsfw='R18G'] {
+  filter: blur(12px);
+  clip-path: inset(0 round 4px);
 }
 
 .hide {
   display: none !important;
 }
-
 .lazyload {
   opacity: 0;
 }
-
 .lazyloading {
-  opacity: 1;
-  transition: opacity 300ms;
+  transition: opacity 180ms;
 }

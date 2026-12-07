@@ -145,7 +145,6 @@ export default [
             'tools/',
             'scripts/',
             '*.config.{js,ts}',
-            '.angular/',
         ],
     },
 ];

@@ -1,7 +1,4 @@
-import { Pipe, type PipeTransform } from '@angular/core';
-import { Location } from '@angular/common';
 import escapeStringRegexp from 'escape-string-regexp';
-import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 
 const HTML_ESCAPE_TEST_RE = /[&<>"]/;
 const HTML_ESCAPE_REPLACE_RE = /[&<>"]/g;
@@ -37,15 +34,17 @@ interface SearchTerm {
 }
 
 const noSearchTerm: NoSearchTerm = { data: '', isRegex: undefined };
+let cachedFlags = '';
 let regexFromSearchCache: NoSearchTerm | SearchTerm = noSearchTerm;
 export function regexFromSearch(search: string | null, flags: string): NoSearchTerm | SearchTerm {
     if (!search) {
         return noSearchTerm;
     }
     search = search.normalize();
-    if (search === regexFromSearchCache.data) {
+    if (flags === cachedFlags && search === regexFromSearchCache.data) {
         return regexFromSearchCache;
     }
+    cachedFlags = flags;
     if (search.startsWith('/') && search.endsWith('/') && search.length > 2) {
         try {
             const exp = search.substring(1, search.length - 1);
@@ -72,20 +71,8 @@ export function regexFromSearch(search: string | null, flags: string): NoSearchT
     });
 }
 
-@Pipe({
-    name: 'mark',
-    pure: true,
-    standalone: false,
-})
-export class MarkPipe implements PipeTransform {
-    constructor(
-        private readonly sanitizer: DomSanitizer,
-        private readonly location: Location,
-    ) {
-        this.loadingImg = this.location.prepareExternalUrl('/assets/loading.gif');
-    }
-
-    private readonly loadingImg: string;
+export class MarkPipe {
+    private readonly loadingImg = '/assets/loading.gif';
 
     private markTextNode(node: Text, regexp: RegExp | undefined | null): void {
         // 文本节点
@@ -148,7 +135,7 @@ export class MarkPipe implements PipeTransform {
         }
     }
 
-    transform(value?: string | null, search?: string | null, inputAsHtml?: boolean | null): string | SafeHtml {
+    transform(value?: string | null, search?: string | null, inputAsHtml?: boolean | null): string {
         if (!value) return value ?? '';
         if (!search && !inputAsHtml) {
             return value;
@@ -158,7 +145,7 @@ export class MarkPipe implements PipeTransform {
             const dom = parser.parseFromString(value, 'text/html');
             const root = dom.body;
             this.markNodes(root, regexp);
-            return this.sanitizer.bypassSecurityTrustHtml(root.innerHTML);
+            return root.innerHTML;
         } else {
             return regexp ? value.replace(regexp, '<mark>$&</mark>') : value;
         }

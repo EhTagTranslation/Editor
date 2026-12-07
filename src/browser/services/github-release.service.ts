@@ -1,10 +1,9 @@
-import { Injectable, EventEmitter } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient } from './http';
 import { ApiEndpointService } from './api-endpoint.service';
 import type { GithubRelease } from '#browser/interfaces/github';
 import { DebugService } from './debug.service';
 import type { RepoData } from '#shared/interfaces/ehtag';
-import { of, BehaviorSubject, merge, timer, from, Observable, lastValueFrom } from 'rxjs';
+import { of, Subject, BehaviorSubject, merge, timer, from, Observable, lastValueFrom } from 'rxjs';
 import { map, tap, mergeMap, catchError, filter, finalize, throttleTime } from 'rxjs/operators';
 import { CacheService } from './cache.service';
 import type { DatabaseView } from '#shared/interfaces/database';
@@ -15,9 +14,6 @@ function notUndef<T>(v: T | undefined): v is Exclude<T, undefined> {
     return v !== undefined;
 }
 
-@Injectable({
-    providedIn: 'root',
-})
 export class GithubReleaseService {
     constructor(
         private readonly http: HttpClient,
@@ -37,16 +33,26 @@ export class GithubReleaseService {
                         catchError((error: Error) => of({ error })),
                     ),
                 ),
-                tap((v) => this.debug.log('release: fetch end', v)),
+                tap((v) => {
+                    if ('error' in v) this.reportFailure(v.error);
+                }),
                 map((v) => ('data' in v ? v.data : undefined)),
                 filter(notUndef),
             )
             .subscribe((release) => {
-                void this.getTags(release);
+                void this.getTags(release).catch((error: unknown) => this.reportFailure(error));
             });
     }
 
-    private readonly refreshEvent = new EventEmitter<number>(true);
+    private readonly failed = new BehaviorSubject(false);
+    readonly loadFailed = this.failed.asObservable();
+
+    private reportFailure(error: unknown): void {
+        this.debug.error('release: load failed', error);
+        this.failed.next(!this.tagsData.value.valid);
+    }
+
+    private readonly refreshEvent = new Subject<number>();
 
     private readonly tagsData = new BehaviorSubject<DatabaseInMemory>(new DatabaseInMemory(this.cache));
 
@@ -64,6 +70,7 @@ export class GithubReleaseService {
         return from((this.getReleasePromise = get())).pipe(finalize(() => (this.getReleasePromise = undefined)));
     }
     refresh(): void {
+        this.failed.next(false);
         this.refreshEvent.next(-1);
     }
     private async set(value: RepoData<'raw'>): Promise<void> {
@@ -77,6 +84,7 @@ export class GithubReleaseService {
         await data.render('text');
         this.debug.log('release: rendered');
         this.tagsData.next(data);
+        this.failed.next(false);
     }
     private get(): DatabaseView {
         return this.tagsData.value;
